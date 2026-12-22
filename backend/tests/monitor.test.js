@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { parseConfig } from '../src/config/index.js';
+import { createContainer } from '../src/container.js';
+import { createHistoryRepository } from '../src/repositories/history.repository.js';
+
+const MINUTE = 60_000;
+const logger = { info() {}, warn() {}, error() {} };
+const config = parseConfig({ CORE_DB_HOST: 'core', CORE_DB_NAME: 'db', CORE_DB_USER: 'u' });
+const sseconn = (ipsse) =>
+  Buffer.from(JSON.stringify({ ipsse, dbsse: 'd', usersse: 'u', passsse: 'p' })).toString('base64');
+
+let container;
+beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 5) }));
+afterEach(async () => {
+  await container.close();
+  mock.timers.reset();
+});
+
+/** `world` is what the fake network answers; tests change it while the monitor runs. */
+function build({ areaCount = 1 } = {}) {
+  const world = {
+    probe: { result: 'ok', ms: 5, detail: 'OK' },
+    isDbDead: false,
+    pending: { total: 0, oldestAt: null },
+    coreEntryAt: Date.now(),
+    hasTodayStats: true,
+    dbReads: 0,
+    statsQueries: 0,
+    running: 0,
+    maxRunning: 0,
+  };
+  const ids = Array.from({ length: areaCount }, (_, index) => String(index + 1));
+  const core = {
+    ping: async () => [],
+    findActiveAreas: async () =>
+      ids.map((id) => ({ area_id: id, area_name: `Area ${id}`, sseconn: sseconn('10.0.0.1') })),
+    findTransactionStats: async () => {
+      world.statsQueries += 1;
+      if (!world.hasTodayStats) return [];
+      const at = world.coreEntryAt;
+      return ids.map((id) => ({ areaKey: id, total: 1, lastEntryAt: at, lastActivityAt: at }));
+    },
+    findNotranCounts: async () => [],
+    findLastEntryAt: async () => world.coreEntryAt,
+    findRecentTransactions: async () => [],
+    findEntriesPerMinute: async () => [],
+  };
+  const probes = {
+    probeTcp: async () => ({ isHostUp: true, ms: 1, code: null }),
+    probeSse: async () => {
+      world.running += 1;
+      world.maxRunning = Math.max(world.maxRunning, world.running);
+      await new Promise((resolve) => setImmediate(resolve));
+      world.running -= 1;
+      return world.probe;
+    },
+    readSseDatabase: async ({ coreLastEntryAt }) => {
+      world.dbReads += 1;
+      if (world.isDbDead) throw Object.assign(new Error('mati'), { code: 'ECONNREFUSED' });
+      const { pending } = world;
+      return {
+        ms: 2,
+        recent: [],
+        pending: typeof pending === 'function' ? pending(coreLastEntryAt) : pending,
+      };
+    },
+    readSseEntriesPerMinute: async () => {
+      world.entryQueries = (world.entryQueries ?? 0) + 1;
+      return [];
+    },
+  };
+  const history = createHistoryRepository(':memory:');
+  container = createContainer({ config, logger, core, probes, history });
+  const { monitor, dashboard } = container;
+  const beat = async (times = 1) => {
+    for (let index = 0; index < times; index += 1) {
+      mock.timers.tick(30_000);
+      await monitor.checkHeartbeat();
+    }
+  };
+  const getType = () => dashboard.getOverview().areas[0].status.type;
+  return { world, monitor, dashboard, beat, getType };
+}
+
+test('a heartbeat leaves the databases of healthy areas alone', async () => {
+  const { world, monitor, beat } = build({ areaCount: 100 });
+  await monitor.checkNow();
+  assert.equal(world.dbReads, 100);
+  await beat(10);
+  assert.equal(world.dbReads, 100);
+  assert.equal(world.statsQueries, 6); // Core: the full check, then once a minute.
+  assert.equal(world.maxRunning, config.probeConcurrency);
+});
+
+test('heartbeats between two readings do not reset the count of a dead database', async () => {
+  const { world, monitor, beat, getType } = build();
+  await monitor.checkNow();
+  world.isDbDead = true;
+  mock.timers.tick(10 * MINUTE);
+  await monitor.checkNow();
+  await beat(4); // Two follow-up readings, one minute apart.
+  assert.equal(getType(), 'db_down');
+  world.isDbDead = false;
+  await beat(2);
+  assert.equal(getType(), undefined);
+});
+
+test('an SSE that comes back is read right away, and its backlog is followed to zero', async () => {
+  const { world, monitor, dashboard, beat, getType } = build();
+  const backlog = (total) => ({ total, oldestAt: Date.now() - 60 * MINUTE });
+  await monitor.checkNow();
+  world.probe = { result: 'down', ms: null, detail: 'Koneksi ditolak' };
+  await beat(3);
+  assert.equal(getType(), 'sse_down');
+
+  world.probe = { result: 'ok', ms: 5, detail: 'OK' };
+  world.pending = backlog(1200);
+  await beat();
+  assert.equal(dashboard.getOverview().areas[0].pending, 1200);
+
+  world.pending = backlog(900);
+  await beat(2);
+  const detail = await dashboard.getAreaDetail('1', 3);
+  assert.equal(detail.sync, 'catching_up');
+  assert.equal(detail.syncEtaMs, 3 * MINUTE);
+  assert.equal(getType(), undefined); // Shrinking, so sync is not reported as dead.
+
+  world.pending = { total: 0, oldestAt: null };
+  await beat(2);
+  assert.equal((await dashboard.getAreaDetail('1', 3)).sync, 'ok');
+  const reads = world.dbReads;
+  await beat(6);
+  assert.equal(world.dbReads, reads);
+});
+
+test('a backlog that does not shrink is a dead sync until it is gone', async () => {
+  const { world, monitor, dashboard, beat, getType } = build();
+  await monitor.checkNow();
+  const oldestAt = Date.now() - 60 * MINUTE;
+  world.pending = { total: 50, oldestAt };
+  mock.timers.tick(10 * MINUTE);
+  await monitor.checkNow();
+  await beat(4);
+  assert.equal(getType(), 'sync_late');
+  world.pending = { total: 20, oldestAt };
+  await beat(2);
+  assert.equal(getType(), 'sync_late');
+  assert.equal(dashboard.getOverview().areas[0].status.label, 'Sedang sync');
+  world.pending = { total: 0, oldestAt: null };
+  await beat(2);
+  assert.equal(getType(), undefined);
+});
+
+test('rows of yesterday that reached core later are not counted as pending', async () => {
+  const { world, monitor, dashboard } = build();
+  const lastRowAt = Date.now() - 24 * 60 * MINUTE;
+  world.hasTodayStats = false;
+  world.coreEntryAt = lastRowAt - 60 * MINUTE;
+  world.pending = (coreLastEntryAt) =>
+    coreLastEntryAt < lastRowAt ? { total: 5, oldestAt: lastRowAt } : { total: 0, oldestAt: null };
+  await monitor.checkNow();
+  assert.equal(dashboard.getOverview().areas[0].pending, 5);
+  world.coreEntryAt = lastRowAt;
+  mock.timers.tick(10 * MINUTE);
+  await monitor.checkNow();
+  assert.equal(dashboard.getOverview().areas[0].pending, 0);
+});
+
+test('many open pages share one overview and one chart query', async () => {
+  const { world, monitor, dashboard, beat } = build();
+  await monitor.checkNow();
+  assert.equal(dashboard.getOverview(), dashboard.getOverview());
+  await Promise.all(Array.from({ length: 20 }, () => dashboard.getAreaDetail('1', 3)));
+  assert.equal(world.entryQueries, 1);
+  const before = dashboard.getOverview();
+  await beat();
+  assert.notEqual(dashboard.getOverview(), before);
+});

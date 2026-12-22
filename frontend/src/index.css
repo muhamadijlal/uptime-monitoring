@@ -1,0 +1,169 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  --bg: #09090b;
+  --ink: #fafafa;
+  --mute: #a1a1aa;
+  --line: #27272a;
+  --line-strong: #52525b;
+  --signal: #a3e635;
+  --ok: var(--signal);
+  --ok-ink: #1a2e05;
+  --bad: #f87171;
+  --bad-ink: #250505;
+  --warn: #fbbf24;
+  --warn-ink: #2b1600;
+  --warn-text: #fbbf24;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #18181b;
+  --mute: #52525b;
+  --line: #e4e4e7;
+  --line-strong: #a1a1aa;
+  --signal: #4d7c0f;
+  --ok: var(--signal);
+  --ok-ink: #ffffff;
+  --bad: #b91c1c;
+  --bad-ink: #ffffff;
+  --warn: #fcd34d;
+  --warn-ink: #2b1600;
+  --warn-text: #92400e;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-signal: var(--signal);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-bad: var(--bad);
+  --color-bad-ink: var(--bad-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-text: var(--warn-text);
+  /* shadcn/ui tokens, mapped onto the monitor palette so both themes follow. */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--ink);
+  --color-muted: color-mix(in oklab, var(--ink) 8%, var(--bg));
+  --color-muted-foreground: var(--mute);
+  --color-accent: color-mix(in oklab, var(--ink) 12%, var(--bg));
+  --color-accent-foreground: var(--ink);
+  --color-popover: var(--bg);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--bg);
+  --color-secondary: color-mix(in oklab, var(--ink) 8%, var(--bg));
+  --color-secondary-foreground: var(--ink);
+  --color-destructive: var(--bad);
+  --font-sans: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+}
+
+@layer base {
+  /* The page scrollbar matches the thin-scroll lists. */
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent;
+  }
+  html::-webkit-scrollbar {
+    width: 3px;
+    height: 3px;
+  }
+  html::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--ink) 22%, transparent);
+  }
+  html::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+@utility page {
+  max-width: 1480px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 2.2vw, 32px);
+}
+
+/* 32px with a mouse, 44px when touched with a finger. */
+@utility control {
+  min-height: 32px;
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+/* A very thin scrollbar that is almost invisible until you look for it. */
+@utility thin-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent;
+  &::-webkit-scrollbar {
+    width: 3px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--ink) 22%, transparent);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+}
+
+@utility data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  & th,
+  & td {
+    height: 34px;
+    padding: 0 14px 0 0;
+    border-bottom: 1px solid var(--line);
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+  }
+  & thead th {
+    height: 28px;
+    color: var(--mute);
+    border-bottom-color: var(--line-strong);
+  }
+  & .num {
+    text-align: right;
+  }
+  & th:last-child,
+  & td:last-child {
+    padding-right: 0;
+  }
+}
