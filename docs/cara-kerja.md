@@ -38,13 +38,14 @@ Pasang di mesin terpisah dari core. Kalau di mesin yang sama, monitor ikut mati 
 
 Ada dua jenis pengecekan:
 
-- **Heartbeat**, tiap 30 detik (`HEARTBEAT_INTERVAL_SECONDS`): cek server dan database core, lalu `m=ping` ke tiap SSE. Database SSE tidak disentuh.
+- **Heartbeat**, tiap 30 detik (`HEARTBEAT_INTERVAL_SECONDS`): cek server dan database core, lalu `m=ping` ke tiap SSE.
 - **Cek penuh**, tiap 10 menit (`CHECK_INTERVAL_SECONDS`): heartbeat ditambah membaca transaksi di core dan database tiap SSE (transaksi terakhir, belum sync, DB mati, sync mati). Tombol Cek ulang selalu menjalankan cek penuh.
 
-Di antara dua cek penuh, heartbeat juga mengerjakan dua hal kecil:
+Di antara dua cek penuh, heartbeat juga mengerjakan tiga hal kecil:
 
 - **Angka core**, tiap 1 menit (`CORE_STATS_INTERVAL_SECONDS`): satu query untuk semua area. Kalau query gagal atau lebih dari 1 detik, jadwalnya kembali mengikuti cek penuh.
-- **Pantauan lanjutan**, tiap 1 menit (`FOLLOW_UP_INTERVAL_SECONDS`): hanya database area yang dicurigai bermasalah, sync-nya tertinggal, atau SSE-nya baru hidup lagi. Area normal tidak disentuh.
+- **Pantauan lanjutan**, tiap 1 menit (`FOLLOW_UP_INTERVAL_SECONDS`): hanya database area yang dicurigai bermasalah, sync-nya tertinggal, atau SSE-nya baru hidup lagi.
+- **Ping database area**, dengan jadwal yang sama: login lalu `SELECT 1`, tanpa membaca transaksi. Hanya untuk database yang terakhir kali bisa dibaca.
 
 Paling banyak 30 SSE di-ping (`PROBE_CONCURRENCY`) dan 10 database SSE dibuka (`DB_CONCURRENCY`) bersamaan.
 
@@ -68,7 +69,7 @@ Gangguan baru dinyatakan setelah 3 kali gagal berturut-turut, dan selesai setela
 
 **JMParking Sync** di menu Core: kalau `SYNC_SERVICE_NAME` diisi, service itu dicek ke systemd tiap heartbeat dan langsung tampil "Mati" saat berhenti. Lokasi file service-nya ikut ditampilkan. Ini hanya bisa untuk service di mesin yang sama dengan monitor. Selain itu, statusnya disimpulkan dari transaksi yang tertahan: "Sebagian terlambat" kalau ada area yang terlambat, "Mati" kalau semua area terlambat.
 
-Grafik **Koneksi database** menampilkan lama respons database area, dibaca tiap cek penuh. Grafiknya kosong kalau database itu tidak terbaca dari server monitor.
+Grafik **Koneksi database** menampilkan lama respons database area, dicek tiap 1 menit. Garisnya terputus selama database tidak menjawab, dan kosong kalau database itu tidak bisa dibaca dari server monitor.
 
 "Notran hari ini" = deteksi tanpa transaksi di gate keluar hari ini (WIB) yang belum divalidasi. Aturannya sama dengan view `vValidasi`: `tbl_deteksi` dengan `jenis > 1`, `gate_id` genap, dan `final_pengesahan` 0 atau kosong. Angkanya berkurang setelah notran divalidasi. Query-nya berat karena `tbl_deteksi.waktu` belum punya index, jadi hanya dihitung saat cek penuh.
 

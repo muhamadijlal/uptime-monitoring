@@ -7,8 +7,8 @@ import { Icon, Loading } from './icon.jsx';
 import { TimeAxis, TraceChart } from './trace-chart.jsx';
 
 const NEAREST_MS = 10 * 60_000;
-// Databases are read every 10 minutes; one missed reading does not break the line.
-const DATABASE_SPACING_MS = 25 * 60_000;
+// Failed readings are not in the list, so an old value must not stand in for them.
+const DATABASE_NEAREST_MS = 2 * 60_000;
 const TRACE_HEADS = {
   response: { id: 'response', icon: 'pulse', name: 'Respons SSE', height: 170 },
   database: { id: 'database', icon: 'database', name: 'Koneksi database', height: 110 },
@@ -40,7 +40,6 @@ function buildDatabaseTrace({ database, databaseReadings }, range) {
     key: 'dbMs',
     range,
     minTop: 60,
-    minSpacingMs: DATABASE_SPACING_MS,
   });
   const waiting = database === 'ok' ? 'Menunggu pembacaan berikutnya' : 'Database tidak terbaca';
   return {
@@ -50,7 +49,9 @@ function buildDatabaseTrace({ database, databaseReadings }, range) {
     emptyText: path.includes('L') ? null : waiting,
     read: (at) =>
       formatReading(
-        at === null ? databaseReadings.at(-1) : findNearest(databaseReadings, at, NEAREST_MS),
+        at === null
+          ? databaseReadings.at(-1)
+          : findNearest(databaseReadings, at, DATABASE_NEAREST_MS),
         'dbMs',
         'ms',
       ),

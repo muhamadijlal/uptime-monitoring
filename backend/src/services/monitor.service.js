@@ -209,22 +209,46 @@ export function createMonitor({
     }
   }
 
+  /** Only tells whether the database answers; the rows and the count stay as last read. */
+  async function pingDatabase(area, nowMs) {
+    area.dbReadAt = nowMs;
+    try {
+      const { ms } = await probes.pingSseDatabase({
+        access: area.db,
+        timeoutMs: config.sse.timeoutMs,
+      });
+      return { ...UNREADABLE, state: 'ok', ms };
+    } catch (error) {
+      return { ...UNREADABLE, state: 'failed', code: getErrorCode(error) };
+    }
+  }
+
   /**
    * A full check reads every database. In between only areas that need watching are read: a
-   * problem that is suspected or open, a late backlog, or an SSE that just came back.
+   * problem that is suspected or open, a late backlog, or an SSE that just came back. The other
+   * databases that could be read are pinged.
+   * @returns {'read'|'ping'|null}
    */
-  function isDbReadingDue(area, { probe, isFull, nowMs }) {
-    if (!config.sse.isDbCheckEnabled || !area.db || probe.result === 'unreachable') return false;
+  function pickDbCheck(area, { probe, isFull, nowMs }) {
+    if (!config.sse.isDbCheckEnabled || !area.db || probe.result === 'unreachable') return null;
     // A dead service on a live server can still have a readable database.
-    if (isFull) return true;
-    if (probe.result !== 'ok') return false;
+    if (isFull) return 'read';
+    if (probe.result !== 'ok') return null;
     // Half a heartbeat of slack, because the timer never lands on the exact time.
     const slackMs = config.heartbeatIntervalMs / 2;
-    if (nowMs - (area.dbReadAt ?? 0) < config.followUpIntervalMs - slackMs) return false;
-    return (
+    if (nowMs - (area.dbReadAt ?? 0) < config.followUpIntervalMs - slackMs) return null;
+    const needsWatching =
       area.isBackOnline ||
       isDbProblem(tracker.getSuspectedType(area.id)) ||
-      isBacklogLate(area.database?.pending, { nowMs, syncLateMs: config.syncLateMs })
+      isBacklogLate(area.database?.pending, { nowMs, syncLateMs: config.syncLateMs });
+    if (needsWatching) return 'read';
+    return area.database?.state === 'ok' ? 'ping' : null;
+  }
+
+  function checkDatabase(area, check, { isCoreReadable, nowMs }) {
+    if (check === null) return UNREADABLE;
+    return runDbRead(() =>
+      check === 'ping' ? pingDatabase(area, nowMs) : readDatabase(area, { isCoreReadable, nowMs }),
     );
   }
 
@@ -249,11 +273,11 @@ export function createMonitor({
     const isSseUp = probe.result === 'ok';
     const openType = tracker.findOpen(area.id)?.type ?? null;
     if (!isSseUp) area.isBackOnline = true; // Its backlog is read as soon as it answers again.
-    const isDue = isDbReadingDue(area, { probe, isFull, nowMs: atMs });
-    const database = isDue
-      ? await runDbRead(() => readDatabase(area, { isCoreReadable, nowMs: atMs }))
-      : UNREADABLE;
-    if (isDue || isFull) rememberReading(area, database, atMs);
+    const check = pickDbCheck(area, { probe, isFull, nowMs: atMs });
+    const database = await checkDatabase(area, check, { isCoreReadable, nowMs: atMs });
+    // A ping that succeeds has no rows, so it must not replace the last reading.
+    const isNews = check === 'read' || database.state === 'failed';
+    if (isNews || isFull) rememberReading(area, database, atMs);
     Object.assign(area, { probe, checkedAt: atMs });
     const reading = {
       probe,
@@ -261,7 +285,7 @@ export function createMonitor({
       wasDbReadable: database.state === 'failed' && history.hasDbReading(area.id),
       openType,
       suspectedType: tracker.getSuspectedType(area.id),
-      catchUp: isDue ? area.catchUp : null,
+      catchUp: check === 'read' ? area.catchUp : null,
     };
     const type = diagnoseArea(reading, { nowMs: atMs, syncLateMs: config.syncLateMs });
     history.addHeartbeat({
@@ -298,6 +322,7 @@ export function createMonitor({
 
   /**
    * A heartbeat checks core and pings every SSE, and reads the few databases that need watching.
+   * Once a minute it also pings the others.
    * A full check reads all of them.
    */
   async function runCheck(isFull) {

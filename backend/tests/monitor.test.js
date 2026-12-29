@@ -73,6 +73,11 @@ function build({ areaCount = 1 } = {}) {
       world.running -= 1;
       return world.probe;
     },
+    pingSseDatabase: async () => {
+      world.dbPings = (world.dbPings ?? 0) + 1;
+      if (world.isDbDead) throw Object.assign(new Error('mati'), { code: 'ECONNREFUSED' });
+      return { ms: 2 };
+    },
     readSseDatabase: async ({ coreLastEntryAt }) => {
       world.dbReads += 1;
       if (world.isDbDead) throw Object.assign(new Error('mati'), { code: 'ECONNREFUSED' });
@@ -97,12 +102,13 @@ function build({ areaCount = 1 } = {}) {
   return { world, monitor, dashboard, beat, getType };
 }
 
-test('a heartbeat leaves the databases of healthy areas alone', async () => {
+test('between full checks healthy databases are only pinged, once a minute', async () => {
   const { world, monitor, beat } = build({ areaCount: 100 });
   await monitor.checkNow();
   assert.equal(world.dbReads, 100);
   await beat(10);
   assert.equal(world.dbReads, 100);
+  assert.equal(world.dbPings, 500);
   assert.equal(world.statsQueries, 6); // Core: the full check, then once a minute.
   assert.equal(world.notranQueries, 1); // Heavy query: full checks only.
   assert.equal(world.maxRunning, config.probeConcurrency);
@@ -119,6 +125,28 @@ test('heartbeats between two readings do not reset the count of a dead database'
   world.isDbDead = false;
   await beat(2);
   assert.equal(getType(), undefined);
+});
+
+test('a database that dies between full checks is reported within minutes', async () => {
+  const { world, monitor, dashboard, beat, getType } = build();
+  await monitor.checkNow();
+  await beat(2);
+  assert.equal(dashboard.getOverview().areas[0].pending, 0); // A ping keeps the last count.
+  world.isDbDead = true;
+  await beat(6); // Three failures, one minute apart.
+  assert.equal(getType(), 'db_down');
+  world.isDbDead = false;
+  await beat(2);
+  assert.equal(getType(), undefined);
+  assert.equal((await dashboard.getAreaDetail('1', 3)).database, 'ok');
+});
+
+test('a database that was never readable is not pinged', async () => {
+  const { world, monitor, beat } = build();
+  world.isDbDead = true;
+  await monitor.checkNow();
+  await beat(6);
+  assert.equal(world.dbPings, undefined);
 });
 
 test('a stopped sync service shows on the next heartbeat, without any backlog', async () => {

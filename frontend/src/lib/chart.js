@@ -18,14 +18,11 @@ function getMaxSpacing(rows) {
   return Math.max((sorted[Math.floor(sorted.length / 2)] ?? 0) * 4, 3 * MINUTE_MS);
 }
 
-/**
- * Line path for `row[key]`. The line breaks where a value is missing, or after a pause that is
- * longer than both the usual spacing and `minSpacingMs`.
- */
-export function buildLinePath(rows, { key, range, minTop, minSpacingMs = 0 }) {
+/** Line path for `row[key]`. The line breaks where a value is missing or after a long pause. */
+export function buildLinePath(rows, { key, range, minTop }) {
   const visible = rows.filter((row) => row.at >= range.fromMs && row.at <= range.toMs);
   const top = Math.max(minTop, ...visible.map((row) => (row[key] ?? 0) * 1.15));
-  const maxSpacing = Math.max(getMaxSpacing(visible), minSpacingMs);
+  const maxSpacing = getMaxSpacing(visible);
   let path = '';
   let previousAt = null;
   for (const row of visible) {

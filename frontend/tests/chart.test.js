@@ -22,12 +22,10 @@ test('an outage without recovery runs until now', () => {
   assert.equal(findOutages(rows, { key: 'ms', range })[0].isOngoing, true);
 });
 
-test('rare readings stay connected when a longer pause is allowed', () => {
-  const rows = [0, 1, 2, 3, 13, 23].map((minute) => ({ at: minute * MINUTE, dbMs: 5 }));
-  const countLines = (options) =>
-    buildLinePath(rows, { key: 'dbMs', range, minTop: 60, ...options }).match(/M/g).length;
-  assert.equal(countLines({}), 3);
-  assert.equal(countLines({ minSpacingMs: 25 * MINUTE }), 1);
+test('minutes without a reading leave a gap in the line', () => {
+  const rows = [0, 1, 2, 3, 13, 14].map((minute) => ({ at: minute * MINUTE, dbMs: 5 }));
+  const path = buildLinePath(rows, { key: 'dbMs', range, minTop: 60 });
+  assert.equal(path.match(/M/g).length, 2);
 });
 
 test('empty data gives empty paths', () => {

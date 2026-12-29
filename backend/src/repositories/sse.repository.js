@@ -47,6 +47,14 @@ export async function readRows(db, { coreLastEntryAt, nowMs }) {
   return { ms, recent, pending };
 }
 
+/** Logs in and runs an empty query. It never closes without a login, which MySQL would punish. */
+export const pingSseDatabase = ({ access, timeoutMs }) =>
+  withSseDb(access, timeoutMs, async (db) => {
+    const startedAt = performance.now();
+    await db.query('SELECT 1');
+    return { ms: Math.max(1, Math.round(performance.now() - startedAt)) };
+  });
+
 /**
  * Reads one SSE database. `coreLastEntryAt` is the newest entry of this area in core;
  * everything newer in the SSE has not reached core yet.
