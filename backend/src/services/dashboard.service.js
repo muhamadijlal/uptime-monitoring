@@ -51,6 +51,9 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
   const cacheEntries = createTimedCache(ENTRIES_CACHE_MS);
   let latestOverview = { revision: null, data: null };
 
+  /** Only areas with an SSE address are shown; the others have nothing to check. */
+  const listAreas = () => [...monitor.getState().areas.values()].filter((area) => area.host);
+
   const isCatchingUp = (area, incident) => incident?.type === 'sync_late' && Boolean(area?.catchUp);
 
   const toStatus = (area) => {
@@ -65,7 +68,6 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
         since: incident.startedAt,
       };
     }
-    if (!area.host) return { kind: 'unknown', label: 'IP belum diatur' };
     const isHealthy = area.probe?.result === 'ok';
     return isHealthy ? { kind: 'ok', label: 'Aktif' } : { kind: 'unknown', label: 'Memeriksa' };
   };
@@ -79,7 +81,7 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
     return {
       id: area.id,
       name: area.name,
-      address: area.host ? `${area.host}:${area.port}` : null,
+      address: `${area.host}:${area.port}`,
       status: toStatus(area),
       responseMs: area.probe?.result === 'ok' ? area.probe.ms : null,
       lastTransactionAt: Math.max(area.coreLastEntryAt ?? 0, localLastAt ?? 0) || null,
@@ -163,7 +165,7 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
 
   const getArea = (id) => {
     const area = monitor.getState().areas.get(id);
-    if (!area) throw new NotFoundError('Area');
+    if (!area?.host) throw new NotFoundError('Area');
     return area;
   };
 
@@ -199,7 +201,7 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
     const { head, why, steps } = isCatchingUp(area, incident)
       ? CATCHING_UP
       : INCIDENTS[incident.type];
-    const types = [...monitor.getState().areas.keys()].map((id) => tracker.findOpen(id)?.type);
+    const types = listAreas().map(({ id }) => tracker.findOpen(id)?.type);
     const isShared = incident.type === 'unreachable' && isMassOutage(types);
     return {
       head,
@@ -209,8 +211,8 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
   };
 
   function buildOverview() {
-    const { areas, checkedAt } = monitor.getState();
-    const list = [...areas.values()];
+    const { checkedAt } = monitor.getState();
+    const list = listAreas();
     const summaries = list.map((area) => ({
       ...toAreaSummary(area),
       spark: getHeartbeats(area.id, { hours: SPARK_HOURS, points: SPARK_POINTS }),

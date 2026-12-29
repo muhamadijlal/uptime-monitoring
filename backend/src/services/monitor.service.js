@@ -264,7 +264,9 @@ export function createMonitor({
       try {
         if (isFull) {
           await refreshAreas();
-          tracker.closeMissing(new Set([CORE_TARGET, ...state.areas.keys()]), atMs);
+          // An area whose address was removed is no longer checked, so its incident ends too.
+          const checked = [...state.areas.values()].filter((area) => area.host);
+          tracker.closeMissing(new Set([CORE_TARGET, ...checked.map(({ id }) => id)]), atMs);
         }
         await refreshStats(atMs);
         markChanged();

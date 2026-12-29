@@ -72,7 +72,7 @@ Gangguan baru dinyatakan setelah 3 kali gagal berturut-turut, dan selesai setela
 
 | Data | Asal |
 | --- | --- |
-| Daftar area | `tbl_area` dengan `is_active = 'T'` |
+| Daftar area | `tbl_area` dengan `is_active = 'T'` dan IP SSE yang sudah diisi |
 | IP dan akses database SSE | `tbl_area.sseconn` |
 | Port SSE | `SSE_DEFAULT_PORT` (80), atau tulis `ip:port` di IP SSE |
 | Riwayat heartbeat dan kejadian | file SQLite di `backend/data`, disimpan 7 hari |

@@ -22,6 +22,7 @@ function build({ areaCount = 1 } = {}) {
   const world = {
     probe: { result: 'ok', ms: 5, detail: 'OK' },
     isDbDead: false,
+    address: '10.0.0.1',
     pending: { total: 0, oldestAt: null },
     coreEntryAt: Date.now(),
     hasTodayStats: true,
@@ -34,7 +35,7 @@ function build({ areaCount = 1 } = {}) {
   const core = {
     ping: async () => [],
     findActiveAreas: async () =>
-      ids.map((id) => ({ area_id: id, area_name: `Area ${id}`, sseconn: sseconn('10.0.0.1') })),
+      ids.map((id) => ({ area_id: id, area_name: `Area ${id}`, sseconn: sseconn(world.address) })),
     findTransactionStats: async () => {
       world.statsQueries += 1;
       if (!world.hasTodayStats) return [];
@@ -104,6 +105,18 @@ test('heartbeats between two readings do not reset the count of a dead database'
   world.isDbDead = false;
   await beat(2);
   assert.equal(getType(), undefined);
+});
+
+test('removing the address of a dead SSE hides the area and ends its incident', async () => {
+  const { world, monitor, dashboard, beat, getType } = build();
+  await monitor.checkNow();
+  world.probe = { result: 'down', ms: null, detail: 'Koneksi ditolak' };
+  await beat(3);
+  assert.equal(getType(), 'sse_down');
+  world.address = '';
+  await monitor.checkNow();
+  assert.deepEqual(dashboard.getOverview().areas, []);
+  assert.deepEqual(dashboard.getOverview().openIncidents, []);
 });
 
 test('an SSE that comes back is read right away, and its backlog is followed to zero', async () => {

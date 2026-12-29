@@ -19,6 +19,7 @@ const core = {
   findActiveAreas: async () => [
     { area_id: '01', area_name: 'Kantor Pusat', sseconn: encode('10.0.0.1') },
     { area_id: '02', area_name: 'JMTC', sseconn: encode('10.0.0.2') },
+    { area_id: '03', area_name: 'Tanpa IP', sseconn: encode('') },
   ],
   findTransactionStats: async () => [
     { areaKey: '1', total: 5, lastEntryAt: now - 1000, lastActivityAt: now - 500 },
@@ -82,6 +83,15 @@ test('overview combines core data, area status and open incidents', async () => 
   assert.equal(second.status.type, 'sse_down');
   assert.equal(body.data.openIncidents[0].name, 'JMTC');
   assert.equal(body.data.core.sync, 'ok');
+});
+
+test('an area without an SSE address is hidden', async () => {
+  const { body } = await request('/overview');
+  assert.deepEqual(
+    body.data.areas.map((area) => area.id),
+    ['01', '02'],
+  );
+  assert.equal((await request('/areas/03')).status, 404);
 });
 
 test('area detail explains the problem', async () => {

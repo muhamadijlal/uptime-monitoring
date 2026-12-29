@@ -22,12 +22,6 @@ const findDefaultId = (areas) =>
 
 function describeArea(area) {
   if (area.analysis) return { head: area.analysis.head, why: area.analysis.why };
-  if (!area.address) {
-    return {
-      head: 'IP SSE belum diatur',
-      why: 'Isi IP SSE untuk area ini di menu Parking Area pada web core.',
-    };
-  }
   if (area.failureCount > 0) {
     return {
       head: 'Memeriksa gangguan',
@@ -104,7 +98,7 @@ function AreaDetail({ id, now, pollMs, summary }) {
         <div className="min-w-0 flex-[1_1_420px]">
           <h1 className="text-[26px] leading-tight font-semibold">{head}</h1>
           <p className="mt-1 max-w-[90ch]">
-            {area.address && <span className="text-mute">{area.address}. </span>}
+            <span className="text-mute">{area.address}. </span>
             {why}
           </p>
         </div>
