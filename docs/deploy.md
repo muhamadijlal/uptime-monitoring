@@ -216,4 +216,5 @@ Cek juga apakah ada variabel baru di `.env.example`. `.env` dan riwayat tidak ik
 | `/api` error 502 | Service mati, atau `proxy_pass` tidak sama dengan `PORT` di `.env` |
 | `check:db` `ETIMEDOUT` | Port 3306 core tertutup firewall |
 | `check:db` `ER_ACCESS_DENIED_ERROR` | User, password, atau izin IP di MySQL salah |
+| `check:db` `ER_HOST_IS_BLOCKED` | MySQL memblokir IP monitor karena terlalu banyak koneksi gagal: jalankan `FLUSH HOSTS;` di core |
 | Area tidak muncul | IP SSE belum diisi di web core, atau tunggu cek penuh (10 menit) |

@@ -31,15 +31,25 @@ const findPending = async (db, coreLastEntryAt, nowMs) => {
 };
 
 /**
+ * Reads the newest rows and counts what has not reached core. The count scans the whole table,
+ * so it is skipped when the newest rows are all in core. When it fails, the database has already
+ * answered: the count is unknown, but the database is not down.
+ */
+export async function readRows(db, { coreLastEntryAt, nowMs }) {
+  const startedAt = performance.now();
+  const recent = await findRecent(db);
+  const ms = Math.max(1, Math.round(performance.now() - startedAt));
+  if (coreLastEntryAt === null) return { ms, recent, pending: null };
+  if (recent.every((row) => row.at <= coreLastEntryAt)) {
+    return { ms, recent, pending: { total: 0, oldestAt: null } };
+  }
+  const pending = await findPending(db, coreLastEntryAt, nowMs).catch(() => null);
+  return { ms, recent, pending };
+}
+
+/**
  * Reads one SSE database. `coreLastEntryAt` is the newest entry of this area in core;
  * everything newer in the SSE has not reached core yet.
  */
-export function readSseDatabase({ access, timeoutMs, coreLastEntryAt, nowMs }) {
-  const startedAt = performance.now();
-  return withSseDb(access, timeoutMs, async (db) => {
-    const recent = await findRecent(db);
-    const ms = Math.max(1, Math.round(performance.now() - startedAt));
-    const pending = coreLastEntryAt === null ? null : await findPending(db, coreLastEntryAt, nowMs);
-    return { ms, recent, pending };
-  });
-}
+export const readSseDatabase = ({ access, timeoutMs, ...options }) =>
+  withSseDb(access, timeoutMs, (db) => readRows(db, options));

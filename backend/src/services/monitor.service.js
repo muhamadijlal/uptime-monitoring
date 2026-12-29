@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { createLimiter } from '../lib/limiter.js';
 import { UNKNOWN_SERVICE } from '../lib/service-probe.js';
 import { parseSseConnection } from '../lib/sse-connection.js';
@@ -20,6 +21,9 @@ const UNREADABLE = { state: 'unread', ms: null, recent: [], pending: null };
 
 /** Logs only error codes: driver messages can contain host and user names. */
 const getErrorCode = (error) => error.code ?? error.name;
+
+/** The machine answered when MySQL itself replied with an error, or when the port was refused. */
+const isAnswer = (code) => code.startsWith('ER_') || code === 'ECONNREFUSED';
 
 /**
  * Checks core and every SSE on a fixed interval and keeps the latest result in memory.
@@ -65,14 +69,31 @@ export function createMonitor({
     onChange();
   }
 
+  /**
+   * One query answers for both the server and its database. MySQL counts a connection that closes
+   * without a login as an error and blocks the host after `max_connect_errors` of them, so the
+   * bare port is only probed when nothing answered.
+   */
+  async function pingCore() {
+    const startedAt = performance.now();
+    const getMs = () => Math.max(1, Math.round(performance.now() - startedAt));
+    try {
+      await core.ping();
+      return { server: { isHostUp: true, ms: getMs() }, database: { isOk: true, code: null } };
+    } catch (error) {
+      const code = getErrorCode(error);
+      const { host, port } = config.coreDb;
+      const server = isAnswer(code)
+        ? { isHostUp: true, ms: getMs() }
+        : await probes.probeTcp({ host, port, timeoutMs: config.sse.timeoutMs });
+      logger.warn({ code }, 'Database core tidak bisa dibaca');
+      return { server, database: { isOk: false, code } };
+    }
+  }
+
   async function checkCoreHealth(atMs) {
-    const { host, port } = config.coreDb;
-    const [server, database, syncService] = await Promise.all([
-      probes.probeTcp({ host, port, timeoutMs: config.sse.timeoutMs }),
-      core.ping().then(
-        () => ({ isOk: true, code: null }),
-        (error) => ({ isOk: false, code: getErrorCode(error) }),
-      ),
+    const [{ server, database }, syncService] = await Promise.all([
+      pingCore(),
       config.syncServiceName ? probes.probeService(config.syncServiceName) : UNKNOWN_SERVICE,
     ]);
     state.core.syncService = syncService;

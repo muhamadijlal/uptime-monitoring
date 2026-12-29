@@ -41,7 +41,10 @@ function build({ areaCount = 1 } = {}) {
   };
   const ids = Array.from({ length: areaCount }, (_, index) => String(index + 1));
   const core = {
-    ping: async () => [],
+    ping: async () => {
+      if (world.corePingCode) throw Object.assign(new Error('x'), { code: world.corePingCode });
+      return [];
+    },
     findActiveAreas: async () =>
       ids.map((id) => ({ area_id: id, area_name: `Area ${id}`, sseconn: sseconn(world.address) })),
     findTransactionStats: async () => {
@@ -59,7 +62,10 @@ function build({ areaCount = 1 } = {}) {
   };
   const probes = {
     probeService: async () => ({ state: world.syncService, path: SYNC_PATH }),
-    probeTcp: async () => ({ isHostUp: true, ms: 1, code: null }),
+    probeTcp: async () => {
+      world.tcpProbes = (world.tcpProbes ?? 0) + 1;
+      return { isHostUp: false, ms: null, code: 'ETIMEDOUT' };
+    },
     probeSse: async () => {
       world.running += 1;
       world.maxRunning = Math.max(world.maxRunning, world.running);
@@ -126,6 +132,20 @@ test('a stopped sync service shows on the next heartbeat, without any backlog', 
   world.syncService = 'running';
   await beat();
   assert.equal(dashboard.getOverview().core.sync, 'ok');
+});
+
+test('the core port is probed only when nothing answered', async () => {
+  const { world, monitor, dashboard, beat } = build();
+  const getCore = () => dashboard.getOverview().core;
+  await monitor.checkNow();
+  world.corePingCode = 'ER_HOST_IS_BLOCKED';
+  await beat();
+  assert.deepEqual([getCore().server.isOk, getCore().database.isOk], [true, false]);
+  assert.equal(world.tcpProbes, undefined);
+  world.corePingCode = 'ETIMEDOUT';
+  await beat();
+  assert.equal(getCore().server.isOk, false);
+  assert.equal(world.tcpProbes, 1);
 });
 
 test('removing the address of a dead SSE hides the area and ends its incident', async () => {
