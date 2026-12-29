@@ -3,6 +3,7 @@ import { fromWibDateTime, toWibDateTime } from '../lib/wib-time.js';
 // Rows with a wrong clock (future time) would otherwise hide every newer transaction.
 const CLOCK_TOLERANCE_MS = 5 * 60_000;
 const LOOKBACK_MS = 7 * 86_400_000;
+const NOTRAN_EXIT_STATUSES = [4, 5];
 
 /** area_id is '01' in tbl_area but can be stored as 1 elsewhere. */
 export const toAreaKey = (areaId) => {
@@ -36,9 +37,14 @@ export function createCoreRepository(db) {
       }));
     },
 
-    /** Notran is not counted yet: its rule is undecided, so every area reads 0. */
-    async findNotranCounts() {
-      return [];
+    /** Counted by exit time, because a vehicle only becomes notran when it leaves. */
+    async findNotranCounts({ fromMs, nowMs }) {
+      const rows = await db.query(
+        `SELECT area_id, COUNT(*) AS total FROM tbl_transaksi
+         WHERE exit_waktu >= ? AND exit_waktu <= ? AND exit_status IN (?) GROUP BY area_id`,
+        [toWibDateTime(fromMs), toWibDateTime(nowMs + CLOCK_TOLERANCE_MS), NOTRAN_EXIT_STATUSES],
+      );
+      return rows.map((row) => ({ areaKey: toAreaKey(row.area_id), total: Number(row.total) }));
     },
 
     /** Used only for areas without a transaction today. */

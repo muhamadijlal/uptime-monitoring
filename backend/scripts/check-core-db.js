@@ -5,7 +5,7 @@ import { parseSseConnection } from '../src/lib/sse-connection.js';
 
 const REQUIRED_COLUMNS = {
   tbl_area: ['area_id', 'area_name', 'is_active', 'sseconn'],
-  tbl_transaksi: ['id', 'area_id', 'ent_waktu', 'pay_waktu', 'exit_waktu'],
+  tbl_transaksi: ['id', 'area_id', 'ent_waktu', 'pay_waktu', 'exit_waktu', 'exit_status'],
 };
 const TIME_COLUMNS = { tbl_transaksi: 'ent_waktu' };
 
