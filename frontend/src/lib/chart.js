@@ -5,8 +5,6 @@ const PLOT_HEIGHT = 28;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const TICK_COUNTS = { 1: 6, 3: 6, 24: 8 };
-const BAR_MINUTES = { 1: 5, 3: 10, 24: 60 };
-const BAR_GAP = 6;
 
 const toX = (at, { fromMs, toMs }) => ((at - fromMs) / (toMs - fromMs)) * VIEW_WIDTH;
 const toY = (value, top) => BASELINE - Math.min(value / top, 1) * PLOT_HEIGHT;
@@ -63,32 +61,6 @@ export function findOutages(rows, { key, range }) {
   }
   close(range.toMs);
   return outages;
-}
-
-/** Groups vehicles into wide bars, so an area with little traffic is still readable. */
-export function groupBars(rows, { fromMs, hours }) {
-  const sizeMs = BAR_MINUTES[hours] * MINUTE_MS;
-  const totals = new Map();
-  for (const { at, total } of rows) {
-    if (at < fromMs) continue;
-    const slot = Math.floor(at / sizeMs) * sizeMs;
-    totals.set(slot, (totals.get(slot) ?? 0) + total);
-  }
-  return { sizeMs, bars: [...totals].map(([at, total]) => ({ at, total })) };
-}
-
-/** Closed shapes from the bottom edge up, cut off at the sides of the chart. */
-export function buildBarPath({ bars, sizeMs }, range) {
-  const top = Math.max(4, ...bars.map((bar) => bar.total * 1.1));
-  return bars
-    .map(({ at, total }) => {
-      const left = Math.max(0, toX(at, range) + BAR_GAP / 2);
-      const right = Math.min(VIEW_WIDTH, toX(at + sizeMs, range) - BAR_GAP / 2);
-      if (right <= left) return '';
-      const y = VIEW_HEIGHT - (total / top) * VIEW_HEIGHT;
-      return `M${left.toFixed(1)} ${VIEW_HEIGHT}V${y.toFixed(1)}H${right.toFixed(1)}V${VIEW_HEIGHT}Z`;
-    })
-    .join('');
 }
 
 /** Ticks on whole clock times, as percentages. */

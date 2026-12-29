@@ -38,11 +38,10 @@ export const Sparkline = ({ path, className }) => (
   </svg>
 );
 
-/** One trace on a shared time range, as a line (`path`) or bars (`barPath`). `hoverAt` is owned by the parent so charts move together. */
+/** One trace on a shared time range. `hoverAt` is owned by the parent so charts move together. */
 export function TraceChart({
   label,
   path,
-  barPath,
   emptyText,
   outages = [],
   range,
@@ -75,7 +74,6 @@ export function TraceChart({
       >
         <Path d={grid} className="stroke-line" />
         <Path d={path} className="stroke-signal" width={1.5} />
-        {barPath && <path d={barPath} className="fill-signal" />}
       </svg>
       {emptyText && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">

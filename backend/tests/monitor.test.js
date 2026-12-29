@@ -56,10 +56,6 @@ function build({ areaCount = 1 } = {}) {
     },
     findLastEntryAt: async () => world.coreEntryAt,
     findRecentTransactions: async () => [],
-    findTrafficPerMinute: async () => {
-      world.trafficQueries = (world.trafficQueries ?? 0) + 1;
-      return { entries: [], exits: [] };
-    },
   };
   const probes = {
     probeService: async () => ({ state: world.syncService, path: SYNC_PATH }),
@@ -205,12 +201,10 @@ test('rows of yesterday that reached core later are not counted as pending', asy
   assert.equal(dashboard.getOverview().areas[0].pending, 0);
 });
 
-test('many open pages share one overview and one chart query', async () => {
-  const { world, monitor, dashboard, beat } = build();
+test('many open pages share one overview', async () => {
+  const { monitor, dashboard, beat } = build();
   await monitor.checkNow();
   assert.equal(dashboard.getOverview(), dashboard.getOverview());
-  await Promise.all(Array.from({ length: 20 }, () => dashboard.getAreaDetail('1', 3)));
-  assert.equal(world.trafficQueries, 1);
   const before = dashboard.getOverview();
   await beat();
   assert.notEqual(dashboard.getOverview(), before);

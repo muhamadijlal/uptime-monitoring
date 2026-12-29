@@ -1,12 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  buildBarPath,
-  buildLinePath,
-  findNearest,
-  findOutages,
-  getRange,
-  groupBars,
-} from '../lib/chart.js';
+import { buildLinePath, findNearest, findOutages, getRange } from '../lib/chart.js';
 import { EMPTY, formatNumber } from '../lib/format.js';
 import { Badge } from './badge.jsx';
 import { RangeChoices } from './controls.jsx';
@@ -19,8 +12,6 @@ const DATABASE_SPACING_MS = 25 * 60_000;
 const TRACE_HEADS = {
   response: { id: 'response', icon: 'pulse', name: 'Respons SSE', height: 170 },
   database: { id: 'database', icon: 'database', name: 'Koneksi database', height: 110 },
-  entries: { id: 'entries', icon: 'transaction', name: 'Kendaraan masuk', height: 110 },
-  exits: { id: 'exits', icon: 'transaction', name: 'Kendaraan keluar', height: 110 },
 };
 const UNREAD = { kind: 'unknown', label: 'Tidak terbaca' };
 const RESPONSE_OK = { kind: 'ok', label: 'Aktif' };
@@ -42,25 +33,6 @@ const formatReading = (row, key, unit) =>
 function toResponseBadge({ status, responseMs }) {
   if (status.kind === 'bad') return status.type === 'db_down' ? RESPONSE_OK : status;
   return responseMs === null ? { kind: 'unknown', label: status.label } : RESPONSE_OK;
-}
-
-function buildBarTrace(head, { rows, range, emptyText }) {
-  if (!rows) return { ...head, badge: UNREAD, read: () => EMPTY };
-  const groups = groupBars(rows, range);
-  const { bars, sizeMs } = groups;
-  const minutes = sizeMs / 60_000;
-  const unit = minutes === 60 ? 'jam' : `${minutes} menit`;
-  const total = bars.reduce((sum, bar) => sum + bar.total, 0);
-  return {
-    ...head,
-    barPath: buildBarPath(groups, range),
-    emptyText: bars.length === 0 ? emptyText : null,
-    read: (at) => {
-      if (at === null) return `${formatNumber(total)} dalam ${range.hours} jam`;
-      const slot = Math.floor(at / sizeMs) * sizeMs;
-      return `${formatNumber(bars.find((bar) => bar.at === slot)?.total ?? 0)} per ${unit}`;
-    },
-  };
 }
 
 function buildDatabaseTrace({ database, databaseReadings }, range) {
@@ -86,7 +58,7 @@ function buildDatabaseTrace({ database, databaseReadings }, range) {
 }
 
 function buildTraces(area, range) {
-  const { heartbeats, entries, exits } = area;
+  const { heartbeats } = area;
   return [
     {
       ...TRACE_HEADS.response,
@@ -101,16 +73,6 @@ function buildTraces(area, range) {
         ),
     },
     buildDatabaseTrace(area, range),
-    buildBarTrace(TRACE_HEADS.entries, {
-      rows: entries,
-      range,
-      emptyText: 'Belum ada kendaraan masuk',
-    }),
-    buildBarTrace(TRACE_HEADS.exits, {
-      rows: exits,
-      range,
-      emptyText: 'Belum ada kendaraan keluar',
-    }),
   ];
 }
 
@@ -136,7 +98,7 @@ export function AreaTracesLoading({ hours, onHoursChange }) {
   );
 }
 
-/** Separate traces that share one time range, so a drop in traffic can be compared with the SSE response. */
+/** Separate traces that share one time range, so the SSE and its database can be compared. */
 export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }) {
   const [hoverAt, setHoverAt] = useState(null);
   const { range, traces } = useMemo(() => {
@@ -161,7 +123,7 @@ export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }
               <Icon name={icon} />
               {name}
             </span>
-            {badge && <Badge kind={badge.kind}>{badge.label}</Badge>}
+            <Badge kind={badge.kind}>{badge.label}</Badge>
             <span className="ml-auto tabular-nums">{read(hoverAt)}</span>
           </div>
           <TraceChart

@@ -1,18 +1,15 @@
 import { NotFoundError } from '../errors/index.js';
-import { createTimedCache } from '../lib/timed-cache.js';
 import { getWibDayStart } from '../lib/wib-time.js';
 import { toAreaKey } from '../repositories/core.repository.js';
 import { CATCHING_UP, INCIDENTS, isMassOutage, summarizeSync } from './diagnosis.service.js';
 import { CORE_TARGET } from './monitor.service.js';
 
 const HOUR_MS = 3_600_000;
-const MINUTE_MS = 60_000;
 const SPARK_HOURS = 3;
 const SPARK_POINTS = 60;
 const DETAIL_POINTS = 240;
 const FEED_LIMIT = 6;
 const EVENT_LIMIT = 12;
-const TRAFFIC_CACHE_MS = 60_000;
 
 const MASS_OUTAGE_NOTE =
   'Banyak area putus bersamaan, periksa dulu jaringan server monitor sebelum mendatangi area.';
@@ -46,9 +43,7 @@ const toSyncStatus = (area, openType) => {
 };
 
 /** Builds what the web app shows from the monitor state and the stored history. */
-export function createDashboard({ config, core, history, tracker, monitor, logger }) {
-  // Every open page asks for the same charts, so one query to core serves them all.
-  const cacheTraffic = createTimedCache(TRAFFIC_CACHE_MS);
+export function createDashboard({ config, core, history, tracker, monitor }) {
   let latestOverview = { revision: null, data: null };
 
   /** Only areas with an SSE address are shown; the others have nothing to check. */
@@ -179,17 +174,6 @@ export function createDashboard({ config, core, history, tracker, monitor, logge
     return area;
   };
 
-  async function findTraffic(area, { hours, fromMs, nowMs }) {
-    try {
-      return await cacheTraffic(`${area.id}:${hours}`, () =>
-        core.findTrafficPerMinute({ areaId: area.id, fromMs, nowMs }),
-      );
-    } catch (error) {
-      logger.warn({ areaId: area.id, code: error.code }, 'Grafik kendaraan tidak terbaca');
-      return { entries: null, exits: null };
-    }
-  }
-
   async function findRows(area, nowMs) {
     if (area.lastReading) return toLocalRows(area);
     const fromMs = getWibDayStart(nowMs);
@@ -246,12 +230,7 @@ export function createDashboard({ config, core, history, tracker, monitor, logge
 
     async getAreaDetail(id, hours) {
       const area = getArea(id);
-      const nowMs = Date.now();
-      const fromMs = Math.floor((nowMs - hours * HOUR_MS) / MINUTE_MS) * MINUTE_MS;
-      const [traffic, transactions] = await Promise.all([
-        findTraffic(area, { hours, fromMs, nowMs }),
-        findRows(area, nowMs),
-      ]);
+      const transactions = await findRows(area, Date.now());
       const openType = tracker.findOpen(id)?.type;
       return {
         ...toAreaSummary(area),
@@ -263,7 +242,6 @@ export function createDashboard({ config, core, history, tracker, monitor, logge
         events: history.findEvents(id, EVENT_LIMIT).reverse(),
         heartbeats: getHeartbeats(id, { hours, points: DETAIL_POINTS }),
         databaseReadings: getDatabaseReadings(id, hours),
-        ...traffic,
         transactions,
       };
     },

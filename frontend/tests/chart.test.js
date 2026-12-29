@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  buildBarPath,
-  buildLinePath,
-  buildTicks,
-  findOutages,
-  getRange,
-  groupBars,
-} from '../src/lib/chart.js';
+import { buildLinePath, buildTicks, findOutages, getRange } from '../src/lib/chart.js';
 import { formatClock, formatDuration, formatMoment } from '../src/lib/format.js';
 
 const MINUTE = 60_000;
@@ -44,16 +37,6 @@ test('empty data gives empty paths', () => {
 
 test('ticks fall on whole clock times', () => {
   assert.ok(buildTicks(getRange(3, 1_797_929_107_929)).every(({ at }) => at % (30 * MINUTE) === 0));
-});
-
-test('bars are wider in longer views and stay inside the chart', () => {
-  const rows = [1, 2, 12, 70].map((minute) => ({ at: minute * MINUTE, total: 2 }));
-  const totals = (hours) => groupBars(rows, { fromMs: 0, hours }).bars.map((bar) => bar.total);
-  assert.deepEqual(totals(3), [4, 2, 2]);
-  assert.deepEqual(totals(24), [6, 2]);
-  const cut = { bars: [{ at: 55 * MINUTE, total: 3 }], sizeMs: 10 * MINUTE };
-  assert.match(buildBarPath(cut, range), /H1000\.0V34Z$/);
-  assert.equal(buildBarPath({ bars: [], sizeMs: MINUTE }, range), '');
 });
 
 test('times are shown in WIB with colons', () => {
