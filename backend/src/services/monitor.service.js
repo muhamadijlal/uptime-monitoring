@@ -1,4 +1,5 @@
 import { createLimiter } from '../lib/limiter.js';
+import { UNKNOWN_SERVICE } from '../lib/service-probe.js';
 import { parseSseConnection } from '../lib/sse-connection.js';
 import { getWibDayStart } from '../lib/wib-time.js';
 import { toAreaKey } from '../repositories/core.repository.js';
@@ -39,7 +40,14 @@ export function createMonitor({
   const state = {
     revision: 0,
     checkedAt: null,
-    core: { server: null, database: null, lastActivityAt: null, stats: new Map(), notran: null },
+    core: {
+      server: null,
+      database: null,
+      syncService: UNKNOWN_SERVICE,
+      lastActivityAt: null,
+      stats: new Map(),
+      notran: null,
+    },
     areas: new Map(history.findAreas().map((row) => [row.id, { ...row, db: null }])),
     feed: [],
   };
@@ -58,13 +66,15 @@ export function createMonitor({
 
   async function checkCoreHealth(atMs) {
     const { host, port } = config.coreDb;
-    const [server, database] = await Promise.all([
+    const [server, database, syncService] = await Promise.all([
       probes.probeTcp({ host, port, timeoutMs: config.sse.timeoutMs }),
       core.ping().then(
         () => ({ isOk: true, code: null }),
         (error) => ({ isOk: false, code: getErrorCode(error) }),
       ),
+      config.syncServiceName ? probes.probeService(config.syncServiceName) : UNKNOWN_SERVICE,
     ]);
+    state.core.syncService = syncService;
     state.core.server = { isOk: server.isHostUp, ms: server.ms };
     state.core.database = database;
     if (!database.isOk) state.core.notran = null;

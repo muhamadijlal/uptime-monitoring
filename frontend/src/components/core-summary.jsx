@@ -22,8 +22,8 @@ function toHealth(check, detail) {
   return [detail, ''];
 }
 
-const Row = ({ icon, label, value: [text, tone] }) => (
-  <div className="flex justify-between gap-4 border-b border-line py-2">
+const Row = ({ icon, label, note, value: [text, tone] }) => (
+  <div className="flex flex-wrap justify-between gap-x-4 border-b border-line py-2">
     <dt className="flex items-center gap-[9px] text-mute">
       <Icon name={icon} />
       {label}
@@ -32,6 +32,7 @@ const Row = ({ icon, label, value: [text, tone] }) => (
       {text.startsWith('Aktif') && <span aria-hidden className="size-2 rounded-full bg-signal" />}
       {text}
     </dd>
+    {note && <dd className="basis-full pl-6 text-sm break-all text-mute">{note}</dd>}
   </div>
 );
 
@@ -92,7 +93,12 @@ export function CoreSummary({ core, now, pollMs }) {
             label="Update tbl_transaksi"
             value={[formatMoment(core.lastActivityAt, { now }), '']}
           />
-          <Row icon="sync" label="JMParking Sync" value={SYNC_TEXT[core.sync]} />
+          <Row
+            icon="sync"
+            label="JMParking Sync"
+            note={core.syncPath}
+            value={SYNC_TEXT[core.sync]}
+          />
           <Row
             icon="server"
             label="Server"

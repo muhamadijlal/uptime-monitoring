@@ -50,4 +50,7 @@ test('summarizes sync over readable areas', () => {
   assert.equal(summarizeSync([fine, fine], limits), 'ok');
   assert.equal(summarizeSync([fine, late], limits), 'late');
   assert.equal(summarizeSync([late, late], limits), 'stopped');
+  assert.equal(summarizeSync([fine, fine], { ...limits, service: 'stopped' }), 'stopped');
+  assert.equal(summarizeSync([fine, late], { ...limits, service: 'running' }), 'late');
+  assert.equal(summarizeSync([], { ...limits, service: 'running' }), 'ok');
 });

@@ -5,8 +5,14 @@ import { createContainer } from '../src/container.js';
 import { createHistoryRepository } from '../src/repositories/history.repository.js';
 
 const MINUTE = 60_000;
+const SYNC_PATH = '/etc/systemd/system/jmparking-sync.service';
 const logger = { info() {}, warn() {}, error() {} };
-const config = parseConfig({ CORE_DB_HOST: 'core', CORE_DB_NAME: 'db', CORE_DB_USER: 'u' });
+const config = parseConfig({
+  CORE_DB_HOST: 'core',
+  CORE_DB_NAME: 'db',
+  CORE_DB_USER: 'u',
+  SYNC_SERVICE_NAME: 'jmparking-sync.service',
+});
 const sseconn = (ipsse) =>
   Buffer.from(JSON.stringify({ ipsse, dbsse: 'd', usersse: 'u', passsse: 'p' })).toString('base64');
 
@@ -23,6 +29,7 @@ function build({ areaCount = 1 } = {}) {
     probe: { result: 'ok', ms: 5, detail: 'OK' },
     isDbDead: false,
     address: '10.0.0.1',
+    syncService: 'running',
     pending: { total: 0, oldestAt: null },
     coreEntryAt: Date.now(),
     hasTodayStats: true,
@@ -48,6 +55,7 @@ function build({ areaCount = 1 } = {}) {
     findEntriesPerMinute: async () => [],
   };
   const probes = {
+    probeService: async () => ({ state: world.syncService, path: SYNC_PATH }),
     probeTcp: async () => ({ isHostUp: true, ms: 1, code: null }),
     probeSse: async () => {
       world.running += 1;
@@ -105,6 +113,19 @@ test('heartbeats between two readings do not reset the count of a dead database'
   world.isDbDead = false;
   await beat(2);
   assert.equal(getType(), undefined);
+});
+
+test('a stopped sync service shows on the next heartbeat, without any backlog', async () => {
+  const { world, monitor, dashboard, beat } = build();
+  await monitor.checkNow();
+  assert.equal(dashboard.getOverview().core.sync, 'ok');
+  world.syncService = 'stopped';
+  await beat();
+  assert.equal(dashboard.getOverview().core.sync, 'stopped');
+  assert.equal(dashboard.getOverview().core.syncPath, SYNC_PATH);
+  world.syncService = 'running';
+  await beat();
+  assert.equal(dashboard.getOverview().core.sync, 'ok');
 });
 
 test('removing the address of a dead SSE hides the area and ends its incident', async () => {

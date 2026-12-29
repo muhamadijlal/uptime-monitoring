@@ -66,6 +66,8 @@ Gangguan baru dinyatakan setelah 3 kali gagal berturut-turut, dan selesai setela
 
 "Belum sync" = transaksi di database area yang `ent_waktu`-nya lebih baru dari transaksi terakhir area itu di core. Baris yang terlewat di tengah tidak ikut terhitung.
 
+**JMParking Sync** di menu Core: kalau `SYNC_SERVICE_NAME` diisi, service itu dicek ke systemd tiap heartbeat dan langsung tampil "Mati" saat berhenti. Lokasi file service-nya ikut ditampilkan. Ini hanya bisa untuk service di mesin yang sama dengan monitor. Selain itu, statusnya disimpulkan dari transaksi yang tertahan: "Sebagian terlambat" kalau ada area yang terlambat, "Mati" kalau semua area terlambat.
+
 "Notran" belum dihitung, aturannya belum ditetapkan, jadi nilainya selalu 0.
 
 ## Sumber data

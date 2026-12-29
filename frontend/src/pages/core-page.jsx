@@ -30,7 +30,7 @@ function toSubline({ core, areas }) {
   if (!core.server.isOk) return 'Server core tidak bisa dijangkau dari server monitor.';
   if (!core.database.isOk) return 'Database core tidak bisa dibaca.';
   const late = areas.filter((area) => area.status.type === 'sync_late');
-  if (late.length === 0) return 'Core normal.';
+  if (late.length === 0) return core.sync === 'stopped' ? 'JMParking Sync mati.' : 'Core normal.';
   const names = late
     .map((area) => `${area.name} (${area.pending ?? 'belum diketahui'})`)
     .join(', ');

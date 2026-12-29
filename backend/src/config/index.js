@@ -27,6 +27,10 @@ const EnvSchema = z.object({
   DB_CONCURRENCY: z.coerce.number().int().min(1).default(10),
   FAILURE_THRESHOLD: z.coerce.number().int().min(1).default(3),
   SYNC_LATE_MINUTES: z.coerce.number().min(1).default(10),
+  SYNC_SERVICE_NAME: z
+    .string()
+    .regex(/^([a-z0-9][\w@.-]*)?$/i)
+    .default(''),
   HISTORY_DAYS: z.coerce.number().int().min(1).default(7),
   HISTORY_FILE: z.string().default('./data/monitor.sqlite'),
 });
@@ -69,6 +73,7 @@ export function parseConfig(env) {
     dbConcurrency: values.DB_CONCURRENCY,
     failureThreshold: values.FAILURE_THRESHOLD,
     syncLateMs: values.SYNC_LATE_MINUTES * 60_000,
+    syncServiceName: values.SYNC_SERVICE_NAME,
     historyDays: values.HISTORY_DAYS,
     historyFile: path.resolve(ROOT_DIR, values.HISTORY_FILE),
     frontendDir: path.resolve(ROOT_DIR, '../frontend/dist'),

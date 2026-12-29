@@ -4,6 +4,7 @@ import net from 'node:net';
 import { after, test } from 'node:test';
 import { parseConfig } from '../src/config/index.js';
 import { probeSse } from '../src/lib/network-probe.js';
+import { probeService } from '../src/lib/service-probe.js';
 import { parseSseConnection } from '../src/lib/sse-connection.js';
 import { fromWibDateTime, getWibDayStart, toWibDateTime } from '../src/lib/wib-time.js';
 import { downsample } from '../src/services/dashboard.service.js';
@@ -66,4 +67,20 @@ test('config errors name the variable but never its value', () => {
     () => parseConfig(env),
     (error) => /PORT/.test(error.message) && !/rahasia/.test(error.message),
   );
+});
+
+test('probeService reads the state and unit file that systemd reports', async () => {
+  const path = '/etc/systemd/system/x.service';
+  const probe = (load, active, file = path) =>
+    probeService(
+      'x.service',
+      async () => `LoadState=${load}\nActiveState=${active}\nFragmentPath=${file}\n`,
+    );
+  assert.deepEqual(await probe('loaded', 'active'), { state: 'running', path });
+  assert.deepEqual(await probe('loaded', 'inactive'), { state: 'stopped', path });
+  assert.deepEqual(await probe('loaded', 'failed'), { state: 'stopped', path });
+  const unknown = { state: 'unknown', path: null };
+  assert.deepEqual(await probe('not-found', 'inactive', ''), unknown);
+  const failing = () => Promise.reject(new Error('ENOENT'));
+  assert.deepEqual(await probeService('x.service', failing), unknown);
 });

@@ -144,10 +144,15 @@ export function isMassOutage(areaTypes) {
   return total >= MASS_OUTAGE_MIN_AREAS && total * 2 >= areaTypes.length;
 }
 
-/** @returns {'ok'|'late'|'stopped'|'unknown'} state of JMParking Sync over all readable areas. */
-export function summarizeSync(areas, { nowMs, syncLateMs }) {
+/**
+ * The service itself decides when systemd can tell that it stopped: without new transactions a
+ * dead sync leaves no backlog. The backlog still tells whether a running sync does its work.
+ * @returns {'ok'|'late'|'stopped'|'unknown'} state of JMParking Sync over all readable areas.
+ */
+export function summarizeSync(areas, { nowMs, syncLateMs, service = 'unknown' }) {
+  if (service === 'stopped') return 'stopped';
   const readable = areas.filter((area) => area.pending !== null && area.pending !== undefined);
-  if (readable.length === 0) return 'unknown';
+  if (readable.length === 0) return service === 'running' ? 'ok' : 'unknown';
   const late = readable.filter(({ pending }) => isBacklogLate(pending, { nowMs, syncLateMs }));
   if (late.length === 0) return 'ok';
   return late.length === readable.length && late.length > 1 ? 'stopped' : 'late';

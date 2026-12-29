@@ -139,7 +139,8 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
   };
 
   const buildCore = (areas, nowMs) => {
-    const { server, database, lastActivityAt, notran, stats } = monitor.getState().core;
+    const { server, database, syncService, lastActivityAt, notran, stats } =
+      monitor.getState().core;
     const sum = (values) => values.reduce((total, value) => total + value, 0);
     return {
       server,
@@ -150,8 +151,10 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
         {
           nowMs,
           syncLateMs: config.syncLateMs,
+          service: syncService.state,
         },
       ),
+      syncPath: syncService.path,
       transactionsToday: database?.isOk ? sum([...stats.values()].map((row) => row.total)) : null,
       notranToday: notran ? sum([...notran.values()]) : 0,
     };

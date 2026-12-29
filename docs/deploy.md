@@ -85,6 +85,8 @@ nano .env            # isi semua CORE_DB_*, biarkan HOST=127.0.0.1
 npm run check:db     # pastikan tidak ada GAGAL atau KURANG
 ```
 
+Kalau JMParking Sync berjalan di server yang sama, isi `SYNC_SERVICE_NAME=jmparking-sync.service` supaya statusnya langsung "Mati" saat service itu berhenti.
+
 ## 4. Buat service
 
 Service memakai user sendiri yang tidak bisa membaca nvm milik root, jadi Node 24 disalin ke `/usr/local/bin/node24`.
