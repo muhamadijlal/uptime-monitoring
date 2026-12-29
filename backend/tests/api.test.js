@@ -27,7 +27,7 @@ const core = {
   findNotranCounts: async () => [{ areaKey: '1', total: 2 }],
   findLastEntryAt: async () => null,
   findRecentTransactions: async () => [{ id: 9, areaKey: '1', at: now - 1000 }],
-  findEntriesPerMinute: async () => [],
+  findTrafficPerMinute: async () => ({ entries: [], exits: [] }),
 };
 const probes = {
   probeTcp: async () => ({ isHostUp: true, ms: 3, code: null }),
@@ -40,7 +40,6 @@ const probes = {
     recent: [{ id: 9, at: now - 1000 }],
     pending: { total: 0, oldestAt: null },
   }),
-  readSseEntriesPerMinute: async () => [],
 };
 
 let container;

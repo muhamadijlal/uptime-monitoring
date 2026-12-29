@@ -4,7 +4,7 @@ import { createReadOnlyPool } from './lib/read-only-mysql.js';
 import { probeService } from './lib/service-probe.js';
 import { createCoreRepository } from './repositories/core.repository.js';
 import { createHistoryRepository } from './repositories/history.repository.js';
-import { readSseDatabase, readSseEntriesPerMinute } from './repositories/sse.repository.js';
+import { readSseDatabase } from './repositories/sse.repository.js';
 import { createDashboard } from './services/dashboard.service.js';
 import { createIncidentTracker } from './services/incident-tracker.js';
 import { createMonitor } from './services/monitor.service.js';
@@ -14,7 +14,6 @@ const realProbes = {
   probeSse,
   probeTcp,
   readSseDatabase,
-  readSseEntriesPerMinute,
 };
 
 /** Wires every layer together. Tests pass their own `core`, `history` and `probes`. */

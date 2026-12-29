@@ -38,8 +38,18 @@ export const Sparkline = ({ path, className }) => (
   </svg>
 );
 
-/** One trace on a shared time range. `hoverAt` is owned by the parent so charts move together. */
-export function TraceChart({ label, path, outages = [], range, height, hoverAt, onHover }) {
+/** One trace on a shared time range, as a line (`path`) or bars (`barPath`). `hoverAt` is owned by the parent so charts move together. */
+export function TraceChart({
+  label,
+  path,
+  barPath,
+  emptyText,
+  outages = [],
+  range,
+  height,
+  hoverAt,
+  onHover,
+}) {
   const { fromMs, toMs } = range;
   const grid = buildTicks(range)
     .map(({ left }) => `M${(left * 10).toFixed(1)} 0V${VIEW_HEIGHT}`)
@@ -65,7 +75,13 @@ export function TraceChart({ label, path, outages = [], range, height, hoverAt, 
       >
         <Path d={grid} className="stroke-line" />
         <Path d={path} className="stroke-signal" width={1.5} />
+        {barPath && <path d={barPath} className="fill-signal" />}
       </svg>
+      {emptyText && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="bg-bg px-1.5 text-mute">{emptyText}</span>
+        </div>
+      )}
       {outages.map((outage) => (
         <Outage key={outage.left} {...outage} />
       ))}

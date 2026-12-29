@@ -83,13 +83,21 @@ export function createCoreRepository(db) {
       }));
     },
 
-    async findEntriesPerMinute({ areaId, fromMs, nowMs }) {
-      const rows = await db.query(
-        `SELECT DATE_FORMAT(ent_waktu, '%Y-%m-%d %H:%i:00') AS minute, COUNT(*) AS total
-         FROM tbl_transaksi WHERE area_id IN (?) AND ent_waktu >= ? AND ent_waktu <= ? GROUP BY minute`,
-        [toIdVariants(areaId), toWibDateTime(fromMs), toWibDateTime(nowMs)],
-      );
-      return rows.map((row) => ({ at: fromWibDateTime(row.minute), total: Number(row.total) }));
+    /** Vehicles that entered and left one area, per minute. */
+    async findTrafficPerMinute({ areaId, fromMs, nowMs }) {
+      const countPerMinute = async (column) => {
+        const rows = await db.query(
+          `SELECT DATE_FORMAT(${column}, '%Y-%m-%d %H:%i:00') AS minute, COUNT(*) AS total
+           FROM tbl_transaksi WHERE area_id IN (?) AND ${column} >= ? AND ${column} <= ? GROUP BY minute`,
+          [toIdVariants(areaId), toWibDateTime(fromMs), toWibDateTime(nowMs)],
+        );
+        return rows.map((row) => ({ at: fromWibDateTime(row.minute), total: Number(row.total) }));
+      };
+      const [entries, exits] = await Promise.all([
+        countPerMinute('ent_waktu'),
+        countPerMinute('exit_waktu'),
+      ]);
+      return { entries, exits };
     },
   };
 }

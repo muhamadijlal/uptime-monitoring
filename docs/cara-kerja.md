@@ -68,7 +68,11 @@ Gangguan baru dinyatakan setelah 3 kali gagal berturut-turut, dan selesai setela
 
 **JMParking Sync** di menu Core: kalau `SYNC_SERVICE_NAME` diisi, service itu dicek ke systemd tiap heartbeat dan langsung tampil "Mati" saat berhenti. Lokasi file service-nya ikut ditampilkan. Ini hanya bisa untuk service di mesin yang sama dengan monitor. Selain itu, statusnya disimpulkan dari transaksi yang tertahan: "Sebagian terlambat" kalau ada area yang terlambat, "Mati" kalau semua area terlambat.
 
-"Notran hari ini" = transaksi di core dengan `exit_status` 4 atau 5 yang `exit_waktu`-nya hari ini (WIB).
+Grafik **Koneksi database** menampilkan lama respons database area, dibaca tiap cek penuh. Grafiknya kosong kalau database itu tidak terbaca dari server monitor.
+
+Grafik **Kendaraan masuk** dan **Kendaraan keluar** di halaman SSE dibaca dari core (`ent_waktu` dan `exit_waktu`), jadi ikut berhenti kalau sync area itu mati. Satu batang = 5 menit (1 jam), 10 menit (3 jam), atau 1 jam (24 jam).
+
+"Notran hari ini" = deteksi tanpa transaksi di gate keluar hari ini (WIB) yang belum divalidasi. Aturannya sama dengan view `vValidasi`: `tbl_deteksi` dengan `jenis > 1`, `gate_id` genap, dan `final_pengesahan` 0 atau kosong. Angkanya berkurang setelah notran divalidasi. Query-nya berat karena `tbl_deteksi.waktu` belum punya index, jadi hanya dihitung saat cek penuh.
 
 ## Sumber data
 

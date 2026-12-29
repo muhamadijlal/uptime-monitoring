@@ -43,15 +43,3 @@ export function readSseDatabase({ access, timeoutMs, coreLastEntryAt, nowMs }) {
     return { ms, recent, pending };
   });
 }
-
-/** Entries per minute recorded by the SSE itself. */
-export function readSseEntriesPerMinute({ access, timeoutMs, fromMs, nowMs }) {
-  return withSseDb(access, timeoutMs, async (db) => {
-    const rows = await db.query(
-      `SELECT DATE_FORMAT(ent_waktu, '%Y-%m-%d %H:%i:00') AS minute, COUNT(*) AS total
-       FROM tbl_transaksi WHERE ent_waktu >= ? AND ent_waktu <= ? GROUP BY minute`,
-      [toWibDateTime(fromMs), toWibDateTime(nowMs)],
-    );
-    return rows.map((row) => ({ at: fromWibDateTime(row.minute), total: Number(row.total) }));
-  });
-}

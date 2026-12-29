@@ -12,7 +12,7 @@ const SPARK_POINTS = 60;
 const DETAIL_POINTS = 240;
 const FEED_LIMIT = 6;
 const EVENT_LIMIT = 12;
-const ENTRIES_CACHE_MS = 60_000;
+const TRAFFIC_CACHE_MS = 60_000;
 
 const MASS_OUTAGE_NOTE =
   'Banyak area putus bersamaan, periksa dulu jaringan server monitor sebelum mendatangi area.';
@@ -46,9 +46,9 @@ const toSyncStatus = (area, openType) => {
 };
 
 /** Builds what the web app shows from the monitor state and the stored history. */
-export function createDashboard({ config, core, history, tracker, monitor, probes, logger }) {
-  // Every open page asks for the same charts, so one query to the SSE serves them all.
-  const cacheEntries = createTimedCache(ENTRIES_CACHE_MS);
+export function createDashboard({ config, core, history, tracker, monitor, logger }) {
+  // Every open page asks for the same charts, so one query to core serves them all.
+  const cacheTraffic = createTimedCache(TRAFFIC_CACHE_MS);
   let latestOverview = { revision: null, data: null };
 
   /** Only areas with an SSE address are shown; the others have nothing to check. */
@@ -166,26 +166,27 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
     return downsample(history.findHeartbeats(target, fromMs), { fromMs, toMs, points });
   };
 
+  /** Kept apart from the heartbeats: these are rare, so downsampling would drop most of them. */
+  const getDatabaseReadings = (target, hours) =>
+    history
+      .findHeartbeats(target, Date.now() - hours * HOUR_MS)
+      .filter((row) => row.dbMs !== null)
+      .map(({ at, dbMs }) => ({ at, dbMs }));
+
   const getArea = (id) => {
     const area = monitor.getState().areas.get(id);
     if (!area?.host) throw new NotFoundError('Area');
     return area;
   };
 
-  async function findEntries(area, { hours, fromMs, nowMs }) {
+  async function findTraffic(area, { hours, fromMs, nowMs }) {
     try {
-      if (area.database?.state === 'ok') {
-        const { timeoutMs } = config.sse;
-        return await cacheEntries(`sse:${area.id}:${hours}`, () =>
-          probes.readSseEntriesPerMinute({ access: area.db, timeoutMs, fromMs, nowMs }),
-        );
-      }
-      return await cacheEntries(`core:${area.id}:${hours}`, () =>
-        core.findEntriesPerMinute({ areaId: area.id, fromMs, nowMs }),
+      return await cacheTraffic(`${area.id}:${hours}`, () =>
+        core.findTrafficPerMinute({ areaId: area.id, fromMs, nowMs }),
       );
     } catch (error) {
-      logger.warn({ areaId: area.id, code: error.code }, 'Grafik transaksi tidak terbaca');
-      return null;
+      logger.warn({ areaId: area.id, code: error.code }, 'Grafik kendaraan tidak terbaca');
+      return { entries: null, exits: null };
     }
   }
 
@@ -247,8 +248,8 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
       const area = getArea(id);
       const nowMs = Date.now();
       const fromMs = Math.floor((nowMs - hours * HOUR_MS) / MINUTE_MS) * MINUTE_MS;
-      const [entries, transactions] = await Promise.all([
-        findEntries(area, { hours, fromMs, nowMs }),
+      const [traffic, transactions] = await Promise.all([
+        findTraffic(area, { hours, fromMs, nowMs }),
         findRows(area, nowMs),
       ]);
       const openType = tracker.findOpen(id)?.type;
@@ -261,7 +262,8 @@ export function createDashboard({ config, core, history, tracker, monitor, probe
         analysis: buildAnalysis(area),
         events: history.findEvents(id, EVENT_LIMIT).reverse(),
         heartbeats: getHeartbeats(id, { hours, points: DETAIL_POINTS }),
-        entries,
+        databaseReadings: getDatabaseReadings(id, hours),
+        ...traffic,
         transactions,
       };
     },

@@ -56,7 +56,10 @@ function build({ areaCount = 1 } = {}) {
     },
     findLastEntryAt: async () => world.coreEntryAt,
     findRecentTransactions: async () => [],
-    findEntriesPerMinute: async () => [],
+    findTrafficPerMinute: async () => {
+      world.trafficQueries = (world.trafficQueries ?? 0) + 1;
+      return { entries: [], exits: [] };
+    },
   };
   const probes = {
     probeService: async () => ({ state: world.syncService, path: SYNC_PATH }),
@@ -78,10 +81,6 @@ function build({ areaCount = 1 } = {}) {
         pending: typeof pending === 'function' ? pending(coreLastEntryAt) : pending,
       };
     },
-    readSseEntriesPerMinute: async () => {
-      world.entryQueries = (world.entryQueries ?? 0) + 1;
-      return [];
-    },
   };
   const history = createHistoryRepository(':memory:');
   container = createContainer({ config, logger, core, probes, history });
@@ -102,8 +101,8 @@ test('a heartbeat leaves the databases of healthy areas alone', async () => {
   assert.equal(world.dbReads, 100);
   await beat(10);
   assert.equal(world.dbReads, 100);
-  assert.equal(world.notranQueries, 1); // Heavy query: full checks only.
   assert.equal(world.statsQueries, 6); // Core: the full check, then once a minute.
+  assert.equal(world.notranQueries, 1); // Heavy query: full checks only.
   assert.equal(world.maxRunning, config.probeConcurrency);
 });
 
@@ -211,7 +210,7 @@ test('many open pages share one overview and one chart query', async () => {
   await monitor.checkNow();
   assert.equal(dashboard.getOverview(), dashboard.getOverview());
   await Promise.all(Array.from({ length: 20 }, () => dashboard.getAreaDetail('1', 3)));
-  assert.equal(world.entryQueries, 1);
+  assert.equal(world.trafficQueries, 1);
   const before = dashboard.getOverview();
   await beat();
   assert.notEqual(dashboard.getOverview(), before);

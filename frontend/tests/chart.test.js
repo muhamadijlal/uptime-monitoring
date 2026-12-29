@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildBarPath,
   buildLinePath,
   buildTicks,
   findOutages,
   getRange,
-  groupEntries,
+  groupBars,
 } from '../src/lib/chart.js';
 import { formatClock, formatDuration, formatMoment } from '../src/lib/format.js';
 
@@ -28,6 +29,14 @@ test('an outage without recovery runs until now', () => {
   assert.equal(findOutages(rows, { key: 'ms', range })[0].isOngoing, true);
 });
 
+test('rare readings stay connected when a longer pause is allowed', () => {
+  const rows = [0, 1, 2, 3, 13, 23].map((minute) => ({ at: minute * MINUTE, dbMs: 5 }));
+  const countLines = (options) =>
+    buildLinePath(rows, { key: 'dbMs', range, minTop: 60, ...options }).match(/M/g).length;
+  assert.equal(countLines({}), 3);
+  assert.equal(countLines({ minSpacingMs: 25 * MINUTE }), 1);
+});
+
 test('empty data gives empty paths', () => {
   assert.equal(buildLinePath([], { key: 'ms', range, minTop: 60 }), '');
   assert.deepEqual(findOutages([], { key: 'ms', range }), []);
@@ -37,12 +46,14 @@ test('ticks fall on whole clock times', () => {
   assert.ok(buildTicks(getRange(3, 1_797_929_107_929)).every(({ at }) => at % (30 * MINUTE) === 0));
 });
 
-test('entries are grouped per 10 minutes in the 24-hour view', () => {
-  const entries = [1, 2, 12].map((minute) => ({ at: minute * MINUTE, total: 2 }));
-  assert.deepEqual(
-    groupEntries(entries, { fromMs: 0, hours: 24 }).bars.map((bar) => bar.total),
-    [4, 2],
-  );
+test('bars are wider in longer views and stay inside the chart', () => {
+  const rows = [1, 2, 12, 70].map((minute) => ({ at: minute * MINUTE, total: 2 }));
+  const totals = (hours) => groupBars(rows, { fromMs: 0, hours }).bars.map((bar) => bar.total);
+  assert.deepEqual(totals(3), [4, 2, 2]);
+  assert.deepEqual(totals(24), [6, 2]);
+  const cut = { bars: [{ at: 55 * MINUTE, total: 3 }], sizeMs: 10 * MINUTE };
+  assert.match(buildBarPath(cut, range), /H1000\.0V34Z$/);
+  assert.equal(buildBarPath({ bars: [], sizeMs: MINUTE }, range), '');
 });
 
 test('times are shown in WIB with colons', () => {

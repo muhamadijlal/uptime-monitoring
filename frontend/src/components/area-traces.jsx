@@ -5,7 +5,7 @@ import {
   findNearest,
   findOutages,
   getRange,
-  groupEntries,
+  groupBars,
 } from '../lib/chart.js';
 import { EMPTY, formatNumber } from '../lib/format.js';
 import { Badge } from './badge.jsx';
@@ -14,11 +14,13 @@ import { Icon, Loading } from './icon.jsx';
 import { TimeAxis, TraceChart } from './trace-chart.jsx';
 
 const NEAREST_MS = 10 * 60_000;
+// Databases are read every 10 minutes; one missed reading does not break the line.
+const DATABASE_SPACING_MS = 25 * 60_000;
 const TRACE_HEADS = {
   response: { id: 'response', icon: 'pulse', name: 'Respons SSE', height: 170 },
-  database: { id: 'database', icon: 'database', name: 'Database', height: 64 },
-  sync: { id: 'sync', icon: 'sync', name: 'Belum sync ke core', height: 64 },
-  entries: { id: 'entries', icon: 'transaction', name: 'Transaksi', height: 64 },
+  database: { id: 'database', icon: 'database', name: 'Koneksi database', height: 110 },
+  entries: { id: 'entries', icon: 'transaction', name: 'Kendaraan masuk', height: 110 },
+  exits: { id: 'exits', icon: 'transaction', name: 'Kendaraan keluar', height: 110 },
 };
 const UNREAD = { kind: 'unknown', label: 'Tidak terbaca' };
 const RESPONSE_OK = { kind: 'ok', label: 'Aktif' };
@@ -42,48 +44,73 @@ function toResponseBadge({ status, responseMs }) {
   return responseMs === null ? { kind: 'unknown', label: status.label } : RESPONSE_OK;
 }
 
-function buildTraces(area, range) {
-  const { heartbeats, entries } = area;
-  const line = (key, minTop) => buildLinePath(heartbeats, { key, range, minTop });
-  const { bars, sizeMs } = groupEntries(entries ?? [], range);
+function buildBarTrace(head, { rows, range, emptyText }) {
+  if (!rows) return { ...head, badge: UNREAD, read: () => EMPTY };
+  const groups = groupBars(rows, range);
+  const { bars, sizeMs } = groups;
   const minutes = sizeMs / 60_000;
-  const reading = (key, unit) => (at) =>
-    formatReading(
-      at === null ? heartbeats.at(-1) : findNearest(heartbeats, at, NEAREST_MS),
-      key,
-      unit,
-    );
-  const readEntries = (at) => {
-    if (!entries) return EMPTY;
-    const slot = Math.floor((at ?? range.toMs) / sizeMs) * sizeMs;
-    return `${bars.find((bar) => bar.at === slot)?.total ?? 0} per ${minutes === 1 ? 'menit' : `${minutes} menit`}`;
+  const unit = minutes === 60 ? 'jam' : `${minutes} menit`;
+  const total = bars.reduce((sum, bar) => sum + bar.total, 0);
+  return {
+    ...head,
+    barPath: buildBarPath(groups, range),
+    emptyText: bars.length === 0 ? emptyText : null,
+    read: (at) => {
+      if (at === null) return `${formatNumber(total)} dalam ${range.hours} jam`;
+      const slot = Math.floor(at / sizeMs) * sizeMs;
+      return `${formatNumber(bars.find((bar) => bar.at === slot)?.total ?? 0)} per ${unit}`;
+    },
   };
+}
+
+function buildDatabaseTrace({ database, databaseReadings }, range) {
+  const path = buildLinePath(databaseReadings, {
+    key: 'dbMs',
+    range,
+    minTop: 60,
+    minSpacingMs: DATABASE_SPACING_MS,
+  });
+  const waiting = database === 'ok' ? 'Menunggu pembacaan berikutnya' : 'Database tidak terbaca';
+  return {
+    ...TRACE_HEADS.database,
+    badge: DATABASE_BADGES[database],
+    path,
+    emptyText: path.includes('L') ? null : waiting,
+    read: (at) =>
+      formatReading(
+        at === null ? databaseReadings.at(-1) : findNearest(databaseReadings, at, NEAREST_MS),
+        'dbMs',
+        'ms',
+      ),
+  };
+}
+
+function buildTraces(area, range) {
+  const { heartbeats, entries, exits } = area;
   return [
     {
       ...TRACE_HEADS.response,
       badge: toResponseBadge(area),
-      path: line('ms', 60),
+      path: buildLinePath(heartbeats, { key: 'ms', range, minTop: 60 }),
       outages: findOutages(heartbeats, { key: 'ms', range }),
-      read: reading('ms', 'ms'),
+      read: (at) =>
+        formatReading(
+          at === null ? heartbeats.at(-1) : findNearest(heartbeats, at, NEAREST_MS),
+          'ms',
+          'ms',
+        ),
     },
-    {
-      ...TRACE_HEADS.database,
-      badge: DATABASE_BADGES[area.database],
-      path: line('dbMs', 60),
-      read: reading('dbMs', 'ms'),
-    },
-    {
-      ...TRACE_HEADS.sync,
-      badge: SYNC_BADGES[area.sync],
-      path: line('pending', 10),
-      read: reading('pending', 'trx'),
-    },
-    {
-      ...TRACE_HEADS.entries,
-      badge: entries ? null : UNREAD,
-      path: buildBarPath(bars, range),
-      read: readEntries,
-    },
+    buildDatabaseTrace(area, range),
+    buildBarTrace(TRACE_HEADS.entries, {
+      rows: entries,
+      range,
+      emptyText: 'Belum ada kendaraan masuk',
+    }),
+    buildBarTrace(TRACE_HEADS.exits, {
+      rows: exits,
+      range,
+      emptyText: 'Belum ada kendaraan keluar',
+    }),
   ];
 }
 
@@ -95,7 +122,7 @@ export function AreaTracesLoading({ hours, onHoursChange }) {
         <RangeChoices value={hours} onChange={onHoursChange} />
       </div>
       {Object.values(TRACE_HEADS).map(({ id, icon, name, height }) => (
-        <div key={id} className="pt-2">
+        <div key={id} className="pt-2 pb-5">
           <span className="flex items-center gap-[7px] font-semibold">
             <Icon name={icon} />
             {name}
@@ -109,7 +136,7 @@ export function AreaTracesLoading({ hours, onHoursChange }) {
   );
 }
 
-/** Four traces on one time axis: when they are read together, the first one to break is the cause. */
+/** Separate traces that share one time range, so a drop in traffic can be compared with the SSE response. */
 export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }) {
   const [hoverAt, setHoverAt] = useState(null);
   const { range, traces } = useMemo(() => {
@@ -118,11 +145,17 @@ export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }
   }, [area, loadedAt, loadedHours]);
   return (
     <section className="min-w-0 flex-[2.4_1_560px]">
-      <div className="flex justify-end">
-        <RangeChoices value={hours} onChange={onHoursChange} />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <span className="flex items-center gap-2">
+          Sync ke core
+          <Badge kind={SYNC_BADGES[area.sync].kind}>{SYNC_BADGES[area.sync].label}</Badge>
+        </span>
+        <div className="ml-auto">
+          <RangeChoices value={hours} onChange={onHoursChange} />
+        </div>
       </div>
-      {traces.map(({ id, icon, name, height, badge, path, outages, read }) => (
-        <div key={id} className="pt-2">
+      {traces.map(({ id, icon, name, height, badge, read, ...chart }) => (
+        <div key={id} className="pt-2 pb-5">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-[7px] font-semibold">
               <Icon name={icon} />
@@ -132,17 +165,16 @@ export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }
             <span className="ml-auto tabular-nums">{read(hoverAt)}</span>
           </div>
           <TraceChart
-            label={`${name}, terakhir ${read(null)}`}
-            path={path}
-            outages={outages}
+            {...chart}
+            label={`${name}, ${read(null)}`}
             range={range}
             height={height}
             hoverAt={hoverAt}
             onHover={setHoverAt}
           />
+          <TimeAxis range={range} hoverAt={hoverAt} />
         </div>
       ))}
-      <TimeAxis range={range} hoverAt={hoverAt} />
     </section>
   );
 }
