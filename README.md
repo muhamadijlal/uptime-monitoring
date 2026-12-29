@@ -71,4 +71,5 @@ Daftar lengkap ada di `backend/.env.example`.
 
 ## Dokumentasi
 
-[Cara kerja](docs/cara-kerja.md): cara status ditentukan, sumber data, dan daftar API.
+- [Cara kerja](docs/cara-kerja.md): cara status ditentukan, sumber data, dan daftar API.
+- [Deploy ke server](docs/deploy.md): pemasangan, mengelola service, update, dan rollback.
