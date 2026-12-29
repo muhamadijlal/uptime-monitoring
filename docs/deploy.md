@@ -60,6 +60,7 @@ Akun database core cukup punya izin baca:
 CREATE USER 'monitor'@'IP_SERVER_MONITOR' IDENTIFIED BY 'PASSWORD_KUAT';
 GRANT SELECT ON db_core.tbl_area TO 'monitor'@'IP_SERVER_MONITOR';
 GRANT SELECT ON db_core.tbl_transaksi TO 'monitor'@'IP_SERVER_MONITOR';
+GRANT SELECT ON db_core.tbl_deteksi TO 'monitor'@'IP_SERVER_MONITOR';
 ```
 
 ## 2. Ambil kode dan build frontend

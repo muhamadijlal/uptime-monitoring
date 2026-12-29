@@ -5,9 +5,10 @@ import { parseSseConnection } from '../src/lib/sse-connection.js';
 
 const REQUIRED_COLUMNS = {
   tbl_area: ['area_id', 'area_name', 'is_active', 'sseconn'],
-  tbl_transaksi: ['id', 'area_id', 'ent_waktu', 'pay_waktu', 'exit_waktu', 'exit_status'],
+  tbl_transaksi: ['id', 'area_id', 'ent_waktu', 'pay_waktu', 'exit_waktu'],
+  tbl_deteksi: ['area_id', 'gate_id', 'waktu', 'jenis', 'final_pengesahan'],
 };
-const TIME_COLUMNS = { tbl_transaksi: 'ent_waktu' };
+const TIME_COLUMNS = { tbl_transaksi: 'ent_waktu', tbl_deteksi: 'waktu' };
 
 async function checkTable(db, table, columns) {
   const rows = await db.query(

@@ -35,6 +35,7 @@ function build({ areaCount = 1 } = {}) {
     hasTodayStats: true,
     dbReads: 0,
     statsQueries: 0,
+    notranQueries: 0,
     running: 0,
     maxRunning: 0,
   };
@@ -49,7 +50,10 @@ function build({ areaCount = 1 } = {}) {
       const at = world.coreEntryAt;
       return ids.map((id) => ({ areaKey: id, total: 1, lastEntryAt: at, lastActivityAt: at }));
     },
-    findNotranCounts: async () => [],
+    findNotranCounts: async () => {
+      world.notranQueries += 1;
+      return [];
+    },
     findLastEntryAt: async () => world.coreEntryAt,
     findRecentTransactions: async () => [],
     findEntriesPerMinute: async () => [],
@@ -98,6 +102,7 @@ test('a heartbeat leaves the databases of healthy areas alone', async () => {
   assert.equal(world.dbReads, 100);
   await beat(10);
   assert.equal(world.dbReads, 100);
+  assert.equal(world.notranQueries, 1); // Heavy query: full checks only.
   assert.equal(world.statsQueries, 6); // Core: the full check, then once a minute.
   assert.equal(world.maxRunning, config.probeConcurrency);
 });

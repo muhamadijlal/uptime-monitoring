@@ -56,6 +56,7 @@ export function createMonitor({
   let lastFullAt = 0;
   let lastStatsAt = 0;
   let areStatsSlow = false;
+  let notranDayMs = null; // The day that was last counted; null means it must be counted again.
   let timer = null;
   let lastCleanupAt = 0;
 
@@ -77,7 +78,10 @@ export function createMonitor({
     state.core.syncService = syncService;
     state.core.server = { isOk: server.isHostUp, ms: server.ms };
     state.core.database = database;
-    if (!database.isOk) state.core.notran = null;
+    if (!database.isOk) {
+      state.core.notran = null;
+      notranDayMs = null;
+    }
     history.addHeartbeat({ target: CORE_TARGET, at: atMs, ms: server.ms });
     const dbType = database.isOk ? null : 'core_db_down';
     tracker.record({
@@ -102,27 +106,36 @@ export function createMonitor({
     history.replaceAreas([...state.areas.values()]);
   }
 
-  async function refreshStats(nowMs) {
+  /** Reads a large table without an index on its time, so only full checks and a new day count it. */
+  async function refreshNotran(range, isFull) {
+    if (!isFull && notranDayMs === range.fromMs) return;
+    notranDayMs = range.fromMs;
+    try {
+      const rows = await core.findNotranCounts(range);
+      state.core.notran = new Map(rows.map((row) => [row.areaKey, row.total]));
+    } catch (error) {
+      state.core.notran = null;
+      logger.warn({ code: getErrorCode(error) }, 'Notran tidak terbaca');
+    }
+  }
+
+  async function refreshStats(nowMs, isFull) {
     const range = { fromMs: getWibDayStart(nowMs), nowMs };
     const startedAt = Date.now();
     lastStatsAt = nowMs;
     areStatsSlow = true; // Stays true when the query fails, so a struggling core is left alone.
-    const [stats, notran, feed] = await Promise.all([
+    const [stats, feed] = await Promise.all([
       core.findTransactionStats(range),
-      core.findNotranCounts(range).catch((error) => {
-        logger.warn({ code: getErrorCode(error) }, 'Notran tidak terbaca');
-        return null;
-      }),
       core.findRecentTransactions({ ...range, limit: FEED_LIMIT }),
     ]);
     areStatsSlow = Date.now() - startedAt > SLOW_QUERY_MS;
     if (areStatsSlow) logger.warn('Query transaksi core lambat, dikurangi ke jadwal cek penuh');
     state.core.stats = new Map(stats.map((row) => [row.areaKey, row]));
-    state.core.notran = notran && new Map(notran.map((row) => [row.areaKey, row.total]));
     const newest = Math.max(...stats.map((row) => row.lastActivityAt), 0);
     if (newest > 0) state.core.lastActivityAt = newest;
     state.feed = feed;
     await Promise.all([...state.areas.values()].map((area) => refreshLastEntry(area, nowMs)));
+    await refreshNotran(range, isFull);
   }
 
   async function refreshLastEntry(area, nowMs) {
@@ -278,7 +291,7 @@ export function createMonitor({
           const checked = [...state.areas.values()].filter((area) => area.host);
           tracker.closeMissing(new Set([CORE_TARGET, ...checked.map(({ id }) => id)]), atMs);
         }
-        await refreshStats(atMs);
+        await refreshStats(atMs, isFull);
         markChanged();
       } catch (error) {
         isCoreReadable = false;
