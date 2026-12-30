@@ -65,9 +65,11 @@ Gangguan baru dinyatakan setelah 3 kali gagal berturut-turut, dan selesai setela
 | Ada transaksi lebih dari 10 menit yang belum masuk core, dan jumlahnya tidak berkurang | Sync mati |
 | Sync mati, tapi jumlah yang belum masuk mulai berkurang | Sedang sync, dengan perkiraan selesai |
 
+**Urutan kejadian** di menu SSE diberi kategori: Respons SSE, Koneksi database, atau Sync ke core. "Kembali normal" memakai kategori gangguan yang selesai.
+
 "Belum sync" = transaksi di database area yang `ent_waktu`-nya lebih baru dari transaksi terakhir area itu di core. Baris yang terlewat di tengah tidak ikut terhitung.
 
-**JMParking Sync** di menu Core: kalau `SYNC_SERVICE_NAME` diisi, service itu dicek ke systemd tiap heartbeat dan langsung tampil "Mati" saat berhenti. Lokasi file service-nya ikut ditampilkan. Ini hanya bisa untuk service di mesin yang sama dengan monitor. Selain itu, statusnya disimpulkan dari transaksi yang tertahan: "Sebagian terlambat" kalau ada area yang terlambat, "Mati" kalau semua area terlambat.
+**JMParking Sync** di menu Core: kalau `SYNC_SERVICE_NAME` diisi, service itu dicek ke systemd tiap heartbeat dan langsung tampil "Mati" saat berhenti. Lokasi file service-nya ikut ditampilkan. Ini hanya bisa untuk service di mesin yang sama dengan monitor. Selain itu, statusnya disimpulkan dari transaksi yang tertahan: "Sebagian terlambat" kalau ada area yang terlambat, "Mati" kalau semua area terlambat. Status yang sama tampil di menu SSE sebagai "Service JMParking Sync"; itu status satu service untuk semua area, bukan service di server area. Badge "Sync ke core" di sebelahnya khusus area yang dibuka.
 
 Grafik **Koneksi database** menampilkan lama respons database area, dicek tiap 1 menit. Garisnya terputus selama database tidak menjawab, dan kosong kalau database itu tidak bisa dibaca dari server monitor.
 

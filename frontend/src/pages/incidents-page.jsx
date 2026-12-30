@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Pagination } from '../components/area-toolbar.jsx';
 import { Icon, Loading } from '../components/icon.jsx';
 import { usePolling } from '../hooks/use-polling.js';
+import { paginate } from '../lib/area-filter.js';
 import { getIncidents } from '../lib/api.js';
 import { formatClock, formatDuration, formatMoment, getDayStart } from '../lib/format.js';
 
+const PAGE_SIZES = [10, 25, 50, 100];
 const HOUR_MS = 3_600_000;
 const LAST_TICK_LIMIT = 0.92;
 const LABEL_ROOM_PERCENT = 18;
@@ -70,6 +74,12 @@ function DayAxis({ dayStart, now }) {
 export function IncidentsPage({ now, pollMs }) {
   const navigate = useNavigate();
   const { data, error } = usePolling(getIncidents, pollMs);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const changePageSize = (size) => {
+    setPageSize(size);
+    setPage(1);
+  };
   if (!data)
     return (
       <main className="page py-6 text-mute">
@@ -77,6 +87,7 @@ export function IncidentsPage({ now, pollMs }) {
       </main>
     );
   const dayStart = getDayStart(now);
+  const view = paginate(data, page, pageSize);
   return (
     <main className="page pt-[22px] pb-7">
       <h1 className="mb-[18px] text-2xl leading-tight font-semibold">{toHeadline(data)}</h1>
@@ -107,7 +118,7 @@ export function IncidentsPage({ now, pollMs }) {
               </tr>
             </thead>
             <tbody>
-              {data.map((incident) => {
+              {view.items.map((incident) => {
                 const [state, tone] = toState(incident);
                 return (
                   <tr key={incident.id}>
@@ -144,6 +155,14 @@ export function IncidentsPage({ now, pollMs }) {
           </table>
         </div>
       )}
+      <Pagination
+        noun="kejadian"
+        view={view}
+        pageSizes={PAGE_SIZES}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+      />
     </main>
   );
 }

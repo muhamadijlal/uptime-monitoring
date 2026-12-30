@@ -72,7 +72,7 @@ function AreaDetailLoading({ summary, error, hours, onHoursChange }) {
   );
 }
 
-function AreaDetail({ id, now, pollMs, summary }) {
+function AreaDetail({ id, core, now, pollMs, summary }) {
   const [hours, setHours] = useState(3);
   const load = useCallback(
     async (signal) => ({ area: await getArea(id, hours, signal), at: Date.now(), hours }),
@@ -111,6 +111,7 @@ function AreaDetail({ id, now, pollMs, summary }) {
       <div className="mt-4 flex flex-wrap gap-x-12 gap-y-7 pb-7">
         <AreaTraces
           area={area}
+          core={core}
           loadedAt={data.at}
           loadedHours={data.hours}
           hours={hours}
@@ -150,6 +151,7 @@ export function SsePage({ overview, now, pollMs }) {
       <AreaDetail
         key={id}
         id={id}
+        core={overview.core}
         now={now}
         pollMs={pollMs}
         summary={overview.areas.find((area) => area.id === id)}

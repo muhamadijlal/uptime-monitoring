@@ -1,7 +1,13 @@
 import { NotFoundError } from '../errors/index.js';
 import { getWibDayStart } from '../lib/wib-time.js';
 import { toAreaKey } from '../repositories/core.repository.js';
-import { CATCHING_UP, INCIDENTS, isMassOutage, summarizeSync } from './diagnosis.service.js';
+import {
+  CATCHING_UP,
+  EVENT_CATEGORIES,
+  INCIDENTS,
+  isMassOutage,
+  summarizeSync,
+} from './diagnosis.service.js';
 import { CORE_TARGET } from './monitor.service.js';
 
 const HOUR_MS = 3_600_000;
@@ -168,6 +174,12 @@ export function createDashboard({ config, core, history, tracker, monitor }) {
       .filter((row) => row.dbMs !== null)
       .map(({ at, dbMs }) => ({ at, dbMs }));
 
+  const getEvents = (target) =>
+    history
+      .findEvents(target, EVENT_LIMIT)
+      .reverse()
+      .map((event) => ({ ...event, category: EVENT_CATEGORIES[event.category] ?? null }));
+
   const getArea = (id) => {
     const area = monitor.getState().areas.get(id);
     if (!area?.host) throw new NotFoundError('Area');
@@ -239,7 +251,7 @@ export function createDashboard({ config, core, history, tracker, monitor }) {
         probeDetail: area.probe?.detail ?? null,
         failureCount: tracker.getFailureCount(id),
         analysis: buildAnalysis(area),
-        events: history.findEvents(id, EVENT_LIMIT).reverse(),
+        events: getEvents(id),
         heartbeats: getHeartbeats(id, { hours, points: DETAIL_POINTS }),
         databaseReadings: getDatabaseReadings(id, hours),
         transactions,

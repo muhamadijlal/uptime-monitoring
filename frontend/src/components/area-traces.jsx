@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { buildLinePath, findNearest, findOutages, getRange } from '../lib/chart.js';
 import { EMPTY, formatNumber } from '../lib/format.js';
+import { SYNC_SERVICE } from '../lib/status.js';
 import { Badge } from './badge.jsx';
 import { RangeChoices } from './controls.jsx';
 import { Icon, Loading } from './icon.jsx';
@@ -100,7 +101,7 @@ export function AreaTracesLoading({ hours, onHoursChange }) {
 }
 
 /** Separate traces that share one time range, so the SSE and its database can be compared. */
-export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }) {
+export function AreaTraces({ area, core, loadedAt, loadedHours, hours, onHoursChange }) {
   const [hoverAt, setHoverAt] = useState(null);
   const { range, traces } = useMemo(() => {
     const nextRange = getRange(loadedHours, loadedAt);
@@ -112,6 +113,10 @@ export function AreaTraces({ area, loadedAt, loadedHours, hours, onHoursChange }
         <span className="flex items-center gap-2">
           Sync ke core
           <Badge kind={SYNC_BADGES[area.sync].kind}>{SYNC_BADGES[area.sync].label}</Badge>
+        </span>
+        <span className="flex items-center gap-2" title={core.syncPath ?? undefined}>
+          Service JMParking Sync
+          <Badge kind={SYNC_SERVICE[core.sync].kind}>{SYNC_SERVICE[core.sync].label}</Badge>
         </span>
         <div className="ml-auto">
           <RangeChoices value={hours} onChange={onHoursChange} />

@@ -1,5 +1,5 @@
 import { SearchIcon } from 'lucide-react';
-import { PAGE_SIZES, STATUS_FILTERS, pageNumbers } from '../lib/area-filter.js';
+import { STATUS_FILTERS, pageNumbers } from '../lib/area-filter.js';
 import { SelectCombobox } from './select-combobox.jsx';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
@@ -11,8 +11,6 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-
-const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((size) => ({ value: size, label: `${size} per halaman` }));
 
 /** Search box and status filter for the area list. */
 export function AreaToolbar({ query, onQueryChange, status, onStatusChange, counts }) {
@@ -45,8 +43,8 @@ export function AreaToolbar({ query, onQueryChange, status, onStatusChange, coun
   );
 }
 
-/** Page numbers, how many areas are shown, and the page size. */
-export function Pagination({ view, pageSize, onPageChange, onPageSizeChange }) {
+/** Page numbers, how many rows are shown, and the page size. `noun` names the rows. */
+export function Pagination({ noun, view, pageSizes, pageSize, onPageChange, onPageSizeChange }) {
   if (view.total === 0) return null;
   const go = (page) => (event) => {
     event.preventDefault();
@@ -55,12 +53,12 @@ export function Pagination({ view, pageSize, onPageChange, onPageSizeChange }) {
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-mute">
       <span className="tabular-nums">
-        Menampilkan {view.from} sampai {view.to} dari {view.total} area
+        Menampilkan {view.from} sampai {view.to} dari {view.total} {noun}
       </span>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <SelectCombobox
-          label="Area per halaman"
-          options={PAGE_SIZE_OPTIONS}
+          label={`Jumlah ${noun} per halaman`}
+          options={pageSizes.map((size) => ({ value: size, label: `${size} per halaman` }))}
           value={pageSize}
           onChange={onPageSizeChange}
           className="w-[190px]"

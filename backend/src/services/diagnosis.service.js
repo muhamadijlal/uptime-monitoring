@@ -1,6 +1,15 @@
+/** What an event is about. The names match the titles on the SSE page. */
+export const EVENT_CATEGORIES = {
+  response: 'Respons SSE',
+  database: 'Koneksi database',
+  sync: 'Sync ke core',
+  core: 'Server core',
+};
+
 /** Everything the UI says about a problem lives here, so wording and rules stay in one place. */
 export const INCIDENTS = {
   unreachable: {
+    category: 'response',
     kind: 'bad',
     label: 'Tidak terjangkau',
     icon: 'network',
@@ -14,6 +23,7 @@ export const INCIDENTS = {
     ],
   },
   sse_down: {
+    category: 'response',
     kind: 'bad',
     label: 'Mati',
     icon: 'server',
@@ -27,6 +37,7 @@ export const INCIDENTS = {
     ],
   },
   sse_error: {
+    category: 'response',
     kind: 'bad',
     label: 'Error',
     icon: 'server',
@@ -40,6 +51,7 @@ export const INCIDENTS = {
     ],
   },
   db_down: {
+    category: 'database',
     kind: 'bad',
     label: 'DB mati',
     icon: 'database',
@@ -53,6 +65,7 @@ export const INCIDENTS = {
     ],
   },
   sync_late: {
+    category: 'sync',
     kind: 'warn',
     label: 'Sync mati',
     icon: 'sync',
@@ -66,6 +79,7 @@ export const INCIDENTS = {
     ],
   },
   core_down: {
+    category: 'core',
     kind: 'bad',
     label: 'Mati',
     icon: 'server',
@@ -75,6 +89,7 @@ export const INCIDENTS = {
     steps: ['Cek server core.', 'Cek jaringan dari server monitor ke core.'],
   },
   core_db_down: {
+    category: 'database',
     kind: 'bad',
     label: 'DB mati',
     icon: 'database',

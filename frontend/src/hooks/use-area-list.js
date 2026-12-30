@@ -23,6 +23,12 @@ export function useAreaList(areas) {
       onStatusChange: restart(setStatus),
       counts: countByStatus(areas),
     },
-    pagination: { pageSize, onPageChange: setPage, onPageSizeChange: restart(setPageSize) },
+    pagination: {
+      noun: 'area',
+      pageSizes: PAGE_SIZES,
+      pageSize,
+      onPageChange: setPage,
+      onPageSizeChange: restart(setPageSize),
+    },
   };
 }

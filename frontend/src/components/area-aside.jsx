@@ -1,4 +1,5 @@
 import { formatMoment } from '../lib/format.js';
+import { Badge } from './badge.jsx';
 import { Loading } from './icon.jsx';
 import { TransactionTable } from './transaction-table.jsx';
 
@@ -27,11 +28,18 @@ export function AreaAside({ area, now }) {
       <Title>Urutan kejadian</Title>
       {area.events.length === 0 && <p className="text-mute">Belum ada kejadian yang tercatat.</p>}
       {area.events.map((event) => (
-        <div key={`${event.at}-${event.text}`} className="flex gap-4 py-[3px]">
+        <div key={`${event.at}-${event.category}-${event.text}`} className="flex gap-4 py-[3px]">
           <span className="min-w-[38px] shrink-0 text-mute tabular-nums">
             {formatMoment(event.at, { now, hasSeconds: false })}
           </span>
-          <span>{event.text}</span>
+          <span>
+            {event.category && (
+              <>
+                <Badge kind="unknown">{event.category}</Badge>{' '}
+              </>
+            )}
+            {event.text}
+          </span>
         </div>
       ))}
       {area.analysis && (

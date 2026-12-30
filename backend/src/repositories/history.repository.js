@@ -15,12 +15,37 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_incidents_time ON incidents (started_at);
   CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY, target TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL
+    id INTEGER PRIMARY KEY, target TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL,
+    category TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_events_target ON events (target, at);
   CREATE TABLE IF NOT EXISTS areas (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, host TEXT, port INTEGER
   );`;
+
+// Files from before events had a category: it is read from the text once. A recovery does not say
+// what recovered, so it takes the category of the event before it.
+const ADD_EVENT_CATEGORY = `
+  BEGIN;
+  ALTER TABLE events ADD COLUMN category TEXT;
+  UPDATE events SET category = CASE
+    WHEN text LIKE '%server core%' THEN 'core'
+    WHEN text LIKE '%: database %' THEN 'database'
+    WHEN text LIKE '%: sync ke core%' THEN 'sync'
+    WHEN text LIKE 'Gagal pertama:%' OR text LIKE 'Dipastikan:%' OR text LIKE 'Berubah:%'
+      OR text = 'SSE menjawab lagi' THEN 'response'
+  END;
+  UPDATE events SET category = (
+    SELECT before.category FROM events AS before
+    WHERE before.target = events.target AND before.id < events.id AND before.category IS NOT NULL
+    ORDER BY before.id DESC LIMIT 1
+  ) WHERE text = 'Kembali normal';
+  COMMIT;`;
+
+function migrate(db) {
+  const columns = db.prepare('PRAGMA table_info(events)').all();
+  if (!columns.some(({ name }) => name === 'category')) db.exec(ADD_EVENT_CATEGORY);
+}
 
 const INCIDENT_COLUMNS = 'id, target, type, started_at AS startedAt, ended_at AS endedAt';
 
@@ -42,9 +67,9 @@ function prepareStatements(db) {
       `SELECT ${INCIDENT_COLUMNS} FROM incidents
        WHERE ended_at IS NULL OR ended_at >= ? ORDER BY ended_at IS NOT NULL, started_at DESC`,
     ),
-    addEvent: db.prepare('INSERT INTO events (target, at, text) VALUES (?, ?, ?)'),
+    addEvent: db.prepare('INSERT INTO events (target, at, category, text) VALUES (?, ?, ?, ?)'),
     events: db.prepare(
-      'SELECT at, text FROM events WHERE target = ? ORDER BY at DESC, id DESC LIMIT ?',
+      'SELECT at, category, text FROM events WHERE target = ? ORDER BY at DESC, id DESC LIMIT ?',
     ),
     addArea: db.prepare('INSERT INTO areas VALUES (?, ?, ?, ?)'),
     areas: db.prepare('SELECT id, name, host, port FROM areas ORDER BY rowid'),
@@ -56,6 +81,7 @@ export function createHistoryRepository(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  migrate(db);
   const sql = prepareStatements(db);
   return {
     addHeartbeat: ({ target, at, ms, dbMs = null, pending = null }) =>
@@ -69,7 +95,7 @@ export function createHistoryRepository(file) {
     findIncident: (id) => sql.incident.get(id) ?? null,
     findOpenIncidents: () => sql.openIncidents.all(),
     findIncidentsSince: (fromMs) => sql.incidentsSince.all(fromMs),
-    addEvent: (target, at, text) => sql.addEvent.run(target, at, text),
+    addEvent: ({ target, at, category, text }) => sql.addEvent.run(target, at, category, text),
     findEvents: (target, limit) => sql.events.all(target, limit),
     /** Remembers names and addresses (no credentials) for when core cannot be read at startup. */
     replaceAreas(areas) {

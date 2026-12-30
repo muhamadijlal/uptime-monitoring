@@ -3,17 +3,15 @@ import { usePolling } from '../hooks/use-polling.js';
 import { getCoreHeartbeats } from '../lib/api.js';
 import { buildLinePath, findNearest, findOutages, getRange } from '../lib/chart.js';
 import { EMPTY, formatMoment, formatNumber } from '../lib/format.js';
+import { SYNC_SERVICE } from '../lib/status.js';
 import { RangeChoices } from './controls.jsx';
 import { Icon } from './icon.jsx';
 import { TimeAxis, TraceChart } from './trace-chart.jsx';
 
 const NEAREST_MS = 10 * 60_000;
-const SYNC_TEXT = {
-  ok: ['Aktif', ''],
-  late: ['Sebagian terlambat', 'text-warn-text'],
-  stopped: ['Mati', 'text-bad'],
-  unknown: ['Tidak terbaca', 'text-mute'],
-};
+const TEXT_TONES = { ok: '', warn: 'text-warn-text', bad: 'text-bad', unknown: 'text-mute' };
+
+const toSyncText = ({ kind, label }) => [label, TEXT_TONES[kind]];
 
 function toHealth(check, detail) {
   if (!check) return ['Memeriksa', 'text-mute'];
@@ -97,7 +95,7 @@ export function CoreSummary({ core, now, pollMs }) {
             icon="sync"
             label="JMParking Sync"
             note={core.syncPath}
-            value={SYNC_TEXT[core.sync]}
+            value={toSyncText(SYNC_SERVICE[core.sync])}
           />
           <Row
             icon="server"

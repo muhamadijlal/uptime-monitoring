@@ -10,11 +10,14 @@ export function createIncidentTracker({ history, failureThreshold }) {
   const openByTarget = new Map(history.findOpenIncidents().map((row) => [row.target, row]));
   const streaks = new Map();
 
+  const addEvent = (target, { type, atMs, text }) =>
+    history.addEvent({ target, at: atMs, category: INCIDENTS[type].category, text });
+
   function recover(target, atMs, text = 'Kembali normal') {
     const incident = openByTarget.get(target);
     if (incident) {
       history.closeIncident(incident.id, atMs);
-      history.addEvent(target, atMs, text);
+      addEvent(target, { type: incident.type, atMs, text });
       openByTarget.delete(target);
     }
     streaks.delete(target);
@@ -23,12 +26,14 @@ export function createIncidentTracker({ history, failureThreshold }) {
   function confirm({ target, type, startedAt, atMs }) {
     const id = history.openIncident({ target, type, startedAt });
     openByTarget.set(target, history.findIncident(id));
-    history.addEvent(target, atMs, `Dipastikan: ${toSentencePart(INCIDENTS[type].cause)}`);
+    const text = `Dipastikan: ${toSentencePart(INCIDENTS[type].cause)}`;
+    addEvent(target, { type, atMs, text });
   }
 
   function changeType(incident, type, atMs) {
     history.changeIncidentType(incident.id, type);
-    history.addEvent(incident.target, atMs, `Berubah: ${toSentencePart(INCIDENTS[type].cause)}`);
+    const text = `Berubah: ${toSentencePart(INCIDENTS[type].cause)}`;
+    addEvent(incident.target, { type, atMs, text });
     openByTarget.set(incident.target, { ...incident, type });
   }
 
@@ -53,7 +58,7 @@ export function createIncidentTracker({ history, failureThreshold }) {
       const incident = openByTarget.get(target);
       if (incident) return incident.type === type ? undefined : changeType(incident, type, atMs);
       const streak = streaks.get(target) ?? { count: 0, startedAt: atMs };
-      if (streak.count === 0) history.addEvent(target, atMs, `Gagal pertama: ${detail}`);
+      if (streak.count === 0) addEvent(target, { type, atMs, text: `Gagal pertama: ${detail}` });
       streak.count += 1;
       streak.type = type;
       streaks.set(target, streak);
